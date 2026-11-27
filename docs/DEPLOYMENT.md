@@ -13,6 +13,12 @@ rules or open router ports. The default MFD port is `29421`; previously saved
 port settings remain unchanged. If the browser cannot connect, allow the
 application through the firewall for the appropriate private network profile,
 and verify the subnet/VLAN permits the PC and phone/tablet to communicate.
+If the listener itself fails to start, the dashboard's collection status
+reports whether loading device permissions or starting the network listener
+failed, followed by the underlying error. Check that the selected address is
+still assigned to the PC and the configured port is available; a device-store
+error instead needs attention to the local MFD device file. Pause and restart
+collection after correcting the cause.
 
 Treat HTTP traffic as observable and modifiable. Pairing codes and session
 credentials do not provide transport confidentiality or gateway authentication.

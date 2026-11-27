@@ -58,6 +58,8 @@ internal sealed class DashboardForm : Form
         summary.Font = new Font(summary.Font, FontStyle.Bold);
         overviewLayout.Controls.Add(summary, 0, 0);
         var detailsPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        detailsPanel.SizeChanged += (_, _) =>
+            details.MaximumSize = new Size(Math.Max(1, detailsPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth), 0);
         detailsPanel.Controls.Add(details);
         overviewLayout.Controls.Add(detailsPanel, 0, 1);
         overview.Controls.Add(overviewLayout);
@@ -150,7 +152,8 @@ internal sealed class DashboardForm : Form
         settings.Enabled = !busy;
         summary.Text = running ? "Collection running" : "Collection paused - no data is being collected.";
         details.Text = (error is null ? "" : "Error: " + error + "\n") +
-            $"Game: {status?.Game ?? "Stopped"}    MFD: {status?.Mfd ?? "Stopped"}    MFD fields: {options.MfdFields.Count}\n" +
+            $"Game: {status?.Game ?? "Stopped"}    MFD fields: {options.MfdFields.Count}\n" +
+            $"MFD: {status?.Mfd ?? "Stopped"}\n" +
             $"Remote upload: {(options.RemoteConfigured ? status?.Delivery ?? "Stopped" : "Not configured")}    Remote fields: {options.Fields.Count}\n" +
             $"Queue: {status?.Queued ?? 0} batches / {status?.QueueBytes ?? 0} bytes    " +
             $"Dropped: {status?.BatchesDropped ?? 0} batches, {status?.EventsDropped ?? 0} events\n" +

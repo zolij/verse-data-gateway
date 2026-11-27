@@ -23,6 +23,24 @@ namespace VerseDataGateway.Tests;
 public sealed class MfdTests
 {
     [Fact]
+    public async Task FailedListenerStartIsReportedAsUnavailable()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            await using var server = new MfdServer(IPAddress.Loopback, port, new MfdSnapshotStore([]),
+                Path.GetTempPath(), deviceStore: new MfdDeviceStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+            var error = await Assert.ThrowsAsync<IOException>(() => server.StartAsync());
+            Assert.False(server.Status.Listening);
+            Assert.Null(server.Status.Url);
+            Assert.Equal(error.Message, server.Status.Error);
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
     public async Task ChunkedPairingBodyIsRejectedBeforeTheRequestFinishes()
     {
         await using var test = await MfdTestServer.Start();
