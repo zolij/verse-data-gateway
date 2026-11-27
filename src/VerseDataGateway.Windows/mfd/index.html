@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101815">
+  <meta name="theme-color" content="#10181b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Telemetry MFD">
   <link rel="icon" type="image/png" href="/assets/app-icon.png">
@@ -14,34 +14,39 @@
 <body>
   <main class="console">
     <header class="masthead">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><span class="eyebrow">VERSE DATA GATEWAY</span><h1>YOUR <span>FLIGHT DECK</span></h1></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">V<span> / </span>D</span><div><span class="eyebrow">VERSE DATA GATEWAY</span><h1>Flight deck</h1></div></div>
       <div class="link-status"><span class="status-dot" aria-hidden="true"></span><span id="connection" role="status">NOT PAIRED</span></div>
     </header>
 
-    <div class="security-note">LAN HTTP IS UNENCRYPTED <span>·</span> PAIRED DISPLAYS CAN CONTROL THE GAME <span>·</span> USE ONLY ON A TRUSTED NETWORK</div>
+    <div class="security-note"><strong>Local network only</strong><span>HTTP is unencrypted. Paired displays can control the game; use only on a trusted network.</span></div>
 
     <section id="pairing" class="pairing" aria-labelledby="pair-title">
-      <div class="pairing-intro"><span class="section-index">01 / DEVICE ACCESS</span><h2 id="pair-title">Connect your<br><em>display.</em></h2><p>Scan the QR code shown on the gateway, or enter its one-use code below. Pairing grants this display access immediately.</p></div>
+      <div class="pairing-intro"><span class="section-index">DEVICE ACCESS / 01</span><h2 id="pair-title">Your display,<br><em>connected.</em></h2><p>Scan the QR code on the gateway, or enter its one-use code here. Pairing grants this display access immediately.</p></div>
       <form id="pair-form" class="pair-form">
         <label for="pair-code">PAIRING CODE</label>
         <input id="pair-code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required placeholder="000000">
-        <button id="pair-button" type="submit">CONNECT DISPLAY <span aria-hidden="true">↗</span></button>
+        <button id="pair-button" type="submit">Connect display <span aria-hidden="true">→</span></button>
         <p id="pair-message" role="status"></p>
       </form>
     </section>
 
     <section id="dashboard" hidden aria-label="Telemetry display">
-      <div class="display-bar"><span id="view-kicker">CUSTOM MFD / TELEMETRY + CONTROLS</span><span id="frame-age">NO FRAME</span><button id="unpair-button" class="text-button" type="button">PAIR AGAIN</button></div>
+      <div class="display-bar"><span id="view-kicker">DISPLAY / TELEMETRY + CONTROLS</span><span id="frame-age">NO FRAME</span><button id="unpair-button" class="text-button" type="button">Pair again</button></div>
       <div class="workspace-toolbar">
         <label class="profile-picker">DISPLAY PROFILE<select id="profile-select" aria-label="Display profile"><option value="">Choose a profile</option></select></label>
         <div class="toolbar-actions">
-          <button id="focus-button" type="button" aria-pressed="false" disabled>FOCUS MODE</button>
-          <button id="new-profile" type="button" data-action>NEW PROFILE</button>
-          <button id="edit-profile" type="button" data-action>EDIT</button>
-          <button id="copy-profile" type="button" data-action>DUPLICATE</button>
-          <button id="delete-profile" type="button" data-action>DELETE</button>
-          <button id="export-profile" type="button" data-action>EXPORT</button>
-          <button id="import-profile" type="button" data-action>IMPORT</button>
+          <button id="focus-button" type="button" aria-pressed="false" disabled>Focus mode</button>
+          <button id="new-profile" class="accent-button" type="button" data-action>New profile</button>
+          <button id="edit-profile" type="button" data-action>Edit</button>
+          <details class="profile-menu">
+            <summary>Profile actions</summary>
+            <div class="profile-menu-items">
+              <button id="copy-profile" type="button" data-action>Duplicate</button>
+              <button id="export-profile" type="button" data-action>Export</button>
+              <button id="import-profile" type="button" data-action>Import</button>
+              <button id="delete-profile" type="button" data-action>Delete</button>
+            </div>
+          </details>
           <input id="import-file" type="file" accept=".json,application/json" hidden>
         </div>
       </div>
@@ -79,7 +84,7 @@
       </div>
       <div class="workspace-body">
         <section class="display-surface" aria-label="Custom instruments">
-          <div class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div><span class="view-note">FIELD-AWARE FORMATS<br>RAW VALUES AVAILABLE</span></div>
+          <div class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div></div>
           <div id="empty-display" class="empty-display"><span class="empty-mark" aria-hidden="true">+</span><h3>Create your first MFD.</h3><p>Choose the data and controls that matter to you.</p></div>
           <div id="custom-cards" class="instrument-grid"></div>
         </section>

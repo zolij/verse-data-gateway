@@ -266,7 +266,8 @@ approved display can edit or delete shared profiles. If another
 display saves first, your draft is retained: reload the saved profile or save
 your changes as a new profile instead of overwriting it.
 
-**Duplicate**, **Export** and **Import** let you reuse layouts. Export includes
+Under **Profile actions**, **Duplicate**, **Export** and **Import** let you
+reuse layouts; **Delete** removes a saved profile. Export includes
 the current draft when editing; imports create new profiles and never enable
 additional telemetry fields. Up to 32 profiles, 16 pages per profile and 64
 tiles per page are supported, subject to a 512 KiB profile/import limit and a
