@@ -468,6 +468,7 @@ public sealed class DeliveryTests
             Assert.Contains("starting the MFD network listener", runtime.Status.Mfd);
             Assert.Contains("IOException", runtime.Status.Mfd);
             Assert.Contains(options.MfdPort.ToString(), runtime.Status.Mfd);
+            Assert.Contains("The MFD port is in use or reserved", runtime.Status.Mfd);
             Assert.False(task.IsCompleted);
             Assert.False(runtime.MfdServer!.Status.Listening);
         }

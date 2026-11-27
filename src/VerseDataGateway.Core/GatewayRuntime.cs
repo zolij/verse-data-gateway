@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Net.Sockets;
 
 [assembly: InternalsVisibleTo("VerseDataGateway.Tests")]
 [assembly: InternalsVisibleTo("VerseDataGateway.TelemetryDebug")]
@@ -135,7 +136,9 @@ public sealed class GatewayRuntime
             {
                 var cause = ex.GetBaseException();
                 var detail = cause == ex ? ex.Message : $"{ex.Message} ({cause.GetType().Name}: {cause.Message})";
-                lock (gate) mfd = $"Listener failed while {phase} ({ex.GetType().Name}):\n{detail}";
+                var hint = cause is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
+                    ? "\nThe MFD port is in use or reserved. Choose another port in Settings." : "";
+                lock (gate) mfd = $"Listener failed while {phase} ({ex.GetType().Name}):\n{detail}{hint}";
             }
         }
         try

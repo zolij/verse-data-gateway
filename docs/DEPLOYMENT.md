@@ -19,6 +19,11 @@ failed, followed by the underlying error. Check that the selected address is
 still assigned to the PC and the configured port is available; a device-store
 error instead needs attention to the local MFD device file. Pause and restart
 collection after correcting the cause.
+On a Windows host using WSL mirrored networking, WSL's ephemeral port range
+can also prevent a Windows listener from binding, even when no process appears
+in the Windows listener list. Check `/proc/sys/net/ipv4/ip_local_port_range`
+inside WSL and choose an MFD port outside that range if necessary. The range can
+change; a port outside it can still be occupied or reserved for another reason.
 
 Treat HTTP traffic as observable and modifiable. Pairing codes and session
 credentials do not provide transport confidentiality or gateway authentication.
