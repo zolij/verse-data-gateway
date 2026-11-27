@@ -220,7 +220,7 @@ Each tile can override this with **Raw value**, either percentage scale, or
 **current divided by max** for a gauge. Overrides are saved/exported with the
 profile; status rules still match the original raw values.
 
-In **Edit**, use **Auto-switch to this page** to select one or more known game
+In **Edit**, open **Auto-switch page on game events** to select one or more known game
 events. An event can belong to only one page within a profile; assigning it
 elsewhere asks for confirmation before moving it from the previous page.
 Changes take effect after **Save to PC**, and triggers are included in exports.

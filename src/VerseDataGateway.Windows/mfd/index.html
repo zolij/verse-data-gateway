@@ -38,7 +38,7 @@
           <button id="focus-button" type="button" aria-pressed="false" disabled>Focus mode</button>
           <button id="new-profile" class="accent-button" type="button" data-action>New profile</button>
           <button id="edit-profile" type="button" data-action>Edit</button>
-          <details class="profile-menu">
+          <details id="profile-actions-menu" class="profile-menu">
             <summary>Profile actions</summary>
             <div class="profile-menu-items">
               <button id="copy-profile" type="button" data-action>Duplicate</button>
@@ -68,11 +68,14 @@
       <div id="editor-toolbar" class="editor-toolbar" hidden>
         <label>PROFILE NAME<input id="profile-name" maxlength="80" required></label>
         <label>PAGE NAME<input id="page-name" maxlength="80" required></label>
-        <fieldset class="page-triggers">
-          <legend>AUTO-SWITCH TO THIS PAGE</legend>
-          <p id="trigger-note" class="library-note"></p>
-          <div id="trigger-options" class="trigger-options"></div>
-        </fieldset>
+        <details class="trigger-disclosure">
+          <summary>Auto-switch page on game events</summary>
+          <fieldset class="page-triggers">
+            <legend>AUTO-SWITCH TO THIS PAGE</legend>
+            <p id="trigger-note" class="library-note"></p>
+            <div id="trigger-options" class="trigger-options"></div>
+          </fieldset>
+        </details>
         <div class="toolbar-actions">
           <button id="add-page" type="button" data-action>ADD PAGE</button>
           <button id="page-before" type="button" data-action>PAGE LEFT</button>
@@ -92,7 +95,9 @@
           <span class="section-index">DISPLAY LIBRARY</span><h2>Add an instrument or control</h2>
           <label for="field-search">SEARCH SHARED FIELDS</label><input id="field-search" type="search" placeholder="Speed, shields, oxygen...">
           <p class="library-note">Only fields enabled on the PC are available. Use COMBINE on a tile, then select the combined card to add library items to it.</p>
-          <div id="preset-results" class="field-group"></div><div id="field-results"></div><div id="action-results"></div>
+          <div class="library-results">
+            <div id="preset-results" class="field-group"></div><div id="field-results"></div><div id="action-results" class="field-group"></div>
+          </div>
         </aside>
       </div>
       <footer><span>LOCAL DISPLAY / GAME CONTROLS</span><span>USE ONLY ON A TRUSTED NETWORK</span></footer>

@@ -17,8 +17,10 @@ function pairingFixture() {
       disabled: false,
       className: "",
       parentElement: { className: "" },
-      addEventListener() {}
+      listeners: {},
+      addEventListener(type, callback) { this.listeners[type] = callback; }
     });
+
     return elements.get(id);
   };
   const values = new Map([["mfd-session-token", "revoked-token"]]);
@@ -91,4 +93,23 @@ test("QR pairing replaces a saved revoked session instead of reconnecting with i
   assert.equal(view.sockets.length, 1);
   assert.equal(view.element("pairing").hidden, true);
   assert.equal(view.element("dashboard").hidden, false);
+});
+
+test("profile actions close after selection or Escape", () => {
+  const view = pairingFixture();
+  const menu = view.element("profile-actions-menu");
+  menu.open = true;
+  menu.listeners.click({ target: { closest: () => ({}) } });
+  assert.equal(menu.open, false);
+
+  let focused = false, prevented = false, stopped = false;
+  menu.open = true;
+  menu.querySelector = () => ({ focus() { focused = true; } });
+  menu.listeners.keydown({
+    key: "Escape",
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; }
+  });
+  assert.equal(menu.open, false);
+  assert.equal(focused && prevented && stopped, true);
 });
