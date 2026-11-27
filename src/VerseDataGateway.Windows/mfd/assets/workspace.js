@@ -870,6 +870,7 @@ const MfdWorkspace = (() => {
     $("tile-field").disabled = standalone;
     $("tile-field").required = !standalone;
     $("tile-action").hidden = $("tile-action-label").hidden = !standalone;
+    $("action-note").hidden = !standalone;
     $("tile-action").disabled = !standalone;
     $("tile-action").required = standalone;
     const field = catalog.find(item => item.path === $("tile-field").value);

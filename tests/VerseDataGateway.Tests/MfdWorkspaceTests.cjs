@@ -378,10 +378,12 @@ test("the editor keeps mapped controls and telemetry on separate tiles", async (
   view.element("action-results").children[1].click();
   assert.equal(view.element("tile-widget").value, "action");
   assert.equal(view.element("tile-field").disabled, true);
+  assert.equal(view.element("action-note").hidden, false);
   assert.ok(view.element("tile-widget").options.find(option => option.value === "value").disabled);
   view.element("field-results").children[0].children[1].click();
   assert.equal(view.element("tile-widget").value, "value");
   assert.equal(view.element("tile-action").disabled, true);
+  assert.equal(view.element("action-note").hidden, true);
   assert.ok(view.element("tile-widget").options.find(option => option.value === "action").disabled);
   assert.deepEqual(view.actionRequests, []);
 });
