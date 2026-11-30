@@ -58,8 +58,12 @@ list indices. Snapshot values are flattened **leaves**, not whole unfiltered
 protobuf objects. Repeated leaves are arrays in source order; optional absent
 list values can be null. Names are not implicitly selected alongside list values.
 Only explicitly selected, known paths are sent. New/unknown fields are denied.
+Player names, location, contract details and shard identifiers can be
+sensitive; select them separately for each destination.
 
-Timestamps are local UTC receive/window times, **not server simulation ticks**.
+Batch and snapshot timestamps are local UTC receive/window times, **not server
+simulation ticks**. Selected `header` and `game` fields are game-provided
+values, not gateway timestamps; their runtime semantics are unverified.
 The collection schedule is monotonic; wall-clock corrections may affect UTC
 timestamps. A missing section retains its last snapshot with its original
 `updated_at`; `last_known` marks disconnection or known inactive vehicle state.
@@ -295,7 +299,7 @@ reports the problem. A failed library read falls back to live entries only.
 `fields` lists the gateway's corresponding fields. A mapped action is enabled
 when at least one of its corresponding fields is selected in MFD settings.
 Unmapped actions do not require a field. `mapping_verified` is
-`true` for the light on/off actions observed against live PTU telemetry,
+`true` for the light on/off actions observed against live PTU `5.0.202.10025` telemetry,
 `false` for name-based associations not live-verified, and `null` for
 unmapped actions. Other listed actions are available as standalone controls.
 The list and game-side allowlist can change independently of gateway profiles.
@@ -328,7 +332,7 @@ change game-side authorization.
 "hold_ms":500}`. Omit `hold_ms` for an ordinary press. If supplied, it must be
 an integer from 1 through 5000 and the game must list that action as holdable.
 The 5000 ms limit is a gateway safety limit, not a verified game maximum;
-a 500 ms radar ping was observed in the checked PTU build.
+a 500 ms radar ping was observed in the earlier PTU `5.0.202.10025` build.
 The gateway re-reads the game catalogue and checks eligibility, active
 telemetry, approval, one concurrent request and a 250 ms minimum between
 dispatches. Writes require the exact Origin. Bodies are limited to 4096 bytes;
@@ -433,7 +437,7 @@ Automatic field formats are:
 | --- | --- |
 | `vehicle.state.shields.level`, `vehicle.state.shields.faces` | 0–1 ratios |
 | `vehicle.state.flight.instruments.hydrogen_fuel` | 0–1 ratio |
-| `vehicle.state.flight.instruments.quantum_fuel` | 0–100 default; scale unverified in the current sampled PTU feed |
+| `vehicle.state.flight.instruments.quantum_fuel` | 0–100 default; scale unverified in the earlier sampled PTU feed |
 | `actor.vitals.health.current`, `actor.vitals.oxygen.current`, `actor.vitals.hunger.current`, `actor.vitals.thirst.current` | Current divided by the corresponding `.max` |
 | Other fields, including temperature and unverified vehicle health scales | Raw values |
 

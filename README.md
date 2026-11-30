@@ -1,10 +1,10 @@
 > [!CAUTION]
 > ### Currently unusable with Star Citizen
 >
-> **The required game-side telemetry feature is currently unavailable in PTU
-> and cannot be enabled.** The application cannot be used with the actual
-> game for telemetry or controls. The development mock provides synthetic
-> data only.
+> **The game-side telemetry service did not start in the last checked PTU
+> session.** The application cannot receive game telemetry or send controls
+> without that service. The reason is not established; the development mock
+> provides synthetic data only.
 
 <p align="center"><img src="src/VerseDataGateway.Windows/mfd/assets/app-icon.png" alt="Verse Data Gateway icon" width="160"></p>
 
@@ -31,10 +31,11 @@ permitted by law. See the [disclaimer](docs/DISCLAIMER.md).
 ## Compatibility
 
 The application targets **PTU only**; LIVE is unsupported. The PTU installation
-checked on November 23, 2026 reported build `5.0.202.10025` (changelist
-`13248297`; manifest dated November 20, 2026). The reconstructed telemetry
+checked on November 30, 2026 reported build `5.0.202.46035` (changelist
+`13284307`; manifest dated November 25, 2026). The reconstructed telemetry
 and action definitions were checked against the descriptors embedded in that
-build. They are not an official or stable SDK. Compatibility with other builds,
+build, but its runtime service and action catalogue could not be verified.
+They are not an official or stable SDK. Compatibility with other builds,
 game terms, or anti-cheat systems is not guaranteed. See [NOTICE](NOTICE) for
 provenance.
 For the recovered game-side schema, see the
@@ -54,8 +55,8 @@ For the recovered game-side schema, see the
 
 ## Windows quick start
 
-The game configuration below is retained for when the required feature becomes
-available again; it cannot currently enable the game-side service.
+The game configuration below is retained for testing; it did not start the
+game-side service in the last checked PTU session.
 
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
    install it for your Windows user, then launch it from the Start menu/tray.
@@ -116,8 +117,9 @@ optional remote delivery, see [Receiver](#receiver).
 The app neither starts with Windows nor resumes collection automatically.
 Local MFD access is disabled until explicitly enabled; no network interface or
 fields are selected automatically. Each field tab offers **Select all** and
-**Clear all** for that destination only. Some fields contain sensitive values:
-review the selection before enabling access. An empty selection can be saved,
+**Clear all** for that destination only. Fields can include player names,
+locations, contract details and shard identifiers: review selections before
+enabling access. An empty selection can be saved,
 but an enabled and configured destination with no selected fields cannot start.
 Applying settings stops the current run, clears its window/queue and disconnects
 local displays; Start again when ready. Already sent data cannot be recalled.
@@ -203,7 +205,8 @@ self-destruct, but the game still decides whether any action is permitted.
 **Value format** defaults to **Automatic**, including for existing profiles.
 Shield level/faces and hydrogen fuel use 0–1 ratios (`0.75` → `75%`).
 Quantum fuel retains its 0–100 default (`75` → `75%`); its scale has not been
-verified in the current PTU because the sampled game stream omits this field.
+verified in the earlier sampled PTU stream, which omitted this field; the
+current build has not been sampled.
 Actor health, oxygen, hunger and thirst use
 `current / max`: enable both the `current` and `max` fields in gateway MFD
 settings. A missing, nonpositive or mismatched maximum is marked unavailable,
