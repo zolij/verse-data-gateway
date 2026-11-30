@@ -925,20 +925,20 @@ public sealed class MfdTests
     [Fact]
     public void WireAbsenceClearsNumbersButPreservesBooleanDefaultsAndRemoteZero()
     {
-        const string fuel = "vehicle.state.flight.instruments.quantum_fuel";
+        const string fuel = "vehicle.state.flight.instruments.speed";
         const string lights = "vehicle.state.lights_enabled";
         const string balance = "actor.state.uec_balance";
         var store = new MfdSnapshotStore([fuel, lights, balance]);
         var remote = new TelemetryAggregator([fuel], Guid.NewGuid());
         var frame = new TelemetryStreamResponse
         {
-            Vehicle = new() { State = new() { Flight = new() { Instruments = new() { QuantumFuel = 75 } } } },
+            Vehicle = new() { State = new() { Flight = new() { Instruments = new() { Speed = 75 } } } },
             Actor = new() { State = new() { UecBalance = long.MaxValue } }
         };
         store.Ingest(frame, frame.ToByteArray());
         Assert.Equal(75, store.Current().Fields[fuel].Value!.GetValue<float>());
         Assert.Equal(long.MaxValue.ToString(), store.Current().Fields[balance].Value!.GetValue<string>());
-        frame.Vehicle.State.Flight.Instruments.QuantumFuel = 0;
+        frame.Vehicle.State.Flight.Instruments.Speed = 0;
         frame.Actor.State.UecBalance = 0;
         var payload = frame.ToByteArray();
         var parsed = TelemetryStreamResponse.Parser.ParseFrom(payload);
@@ -967,6 +967,39 @@ public sealed class MfdTests
         frame.Weapons.Countermeasures.Add(new Countermeasures { Amount = 9 });
         store.Ingest(frame, frame.ToByteArray());
         Assert.Equal("[3,null,9]", store.Current().Fields["weapons.countermeasures.amount"].Value!.ToJsonString());
+    }
+
+    [Fact]
+    public void NewOptionalNumbersDistinguishZeroAndAbsence()
+    {
+        const string fuel = "vehicle.state.flight.instruments.quantum_fuel";
+        const string altitude = "vehicle.state.flight.instruments.altitude";
+        const string health = "vehicle.state.health";
+        var fields = new[] { fuel, altitude, health };
+        var mfd = new MfdSnapshotStore(fields);
+        var remote = new TelemetryAggregator(fields, Guid.NewGuid());
+        var frame = new TelemetryStreamResponse
+        {
+            Vehicle = new() { State = new() { Health = 0, Flight = new() { Instruments = new()
+                { QuantumFuel = 0, Altitude = 0 } } } }
+        };
+        var payload = frame.ToByteArray();
+        mfd.Ingest(TelemetryStreamResponse.Parser.ParseFrom(payload), payload);
+        remote.Ingest(frame);
+        var batch = remote.CloseWindow(0)!;
+        foreach (var path in fields)
+        {
+            Assert.Equal(0, mfd.Current().Fields[path].Value!.GetValue<float>());
+            Assert.Equal(0, batch.Snapshot[path].Value!.GetValue<float>());
+        }
+        frame.Vehicle.State.ClearHealth();
+        frame.Vehicle.State.Flight.Instruments.ClearQuantumFuel();
+        frame.Vehicle.State.Flight.Instruments.ClearAltitude();
+        payload = frame.ToByteArray();
+        mfd.Ingest(TelemetryStreamResponse.Parser.ParseFrom(payload), payload);
+        remote.Ingest(frame);
+        foreach (var path in fields) Assert.DoesNotContain(path, mfd.Current().Fields.Keys);
+        Assert.Null(remote.CloseWindow(0));
     }
 
     [Fact]

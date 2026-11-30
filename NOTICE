@@ -7,7 +7,7 @@ Star Citizen and related marks belong to their respective owners.
 
 The telemetry protocol definitions describe a reconstructed interoperability
 interface checked against embedded descriptors in Star Citizen PTU
-5.0.202.10025, changelist 13248297.
+5.0.202.46035, changelist 13284307.
 They are not an official SDK or a representation of permission from the game
 publisher. This project's license does not grant rights to third-party game
 assets or trademarks. No game binaries or live gameplay logs are distributed.

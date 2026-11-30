@@ -7,13 +7,15 @@ import "sc/game/telemetry/v1/types.proto";
 message TelemetryStreamRequest {}
 
 message TelemetryStreamResponse {
-  reserved 1, 2;
+  reserved 2;
+  FrameHeader header = 1;
   VehicleFrame vehicle = 3;
   WeaponsFrame weapons = 4;
   EventsFrame events = 5;
   ActorFrame actor = 6;
   ForceFeedbackFrame force_feedback = 7;
   TurretFrame turret = 8;
+  GameFrame game = 9;
 }
 
 message TriggerGameActionRequest {
