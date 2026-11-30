@@ -5,7 +5,7 @@ using Sc.Game.Telemetry.V1;
 if (args.Length > 2 || args.Length >= 1 && (!int.TryParse(args[0], out _) || int.Parse(args[0]) is < 1024 or > 65535) ||
     args.Length == 2 && TelemetryStreamResponse.Descriptor.FindFieldByName(args[1]) is null)
 {
-    Console.Error.WriteLine("Usage: dotnet run --project tools/TelemetryDebug -- [game-port (1024-65535)] [vehicle|weapons|events|actor|force_feedback|turret]");
+    Console.Error.WriteLine("Usage: dotnet run --project tools/TelemetryDebug -- [game-port (1024-65535)] [header|vehicle|weapons|events|actor|force_feedback|turret|game]");
     return 2;
 }
 

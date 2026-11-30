@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -49,6 +50,23 @@ public sealed class TelemetryMockTests
         Assert.NotNull(first.Vehicle);
         Assert.NotNull(first.Weapons);
         Assert.False(first.Vehicle.State.LightsEnabled);
+        Assert.Equal(GameState.InGame, first.Game.State);
+        Assert.Equal("Synthetic pilot", first.Actor.State.PlayerName);
+        Assert.Equal(2, first.Actor.State.Location.Hierarchy.Count);
+        Assert.Equal("Synthetic objective", first.Actor.State.TrackedContract.Details.CurrentObjective.Text);
+        Assert.Equal(QuantumTravelState.Aligning, first.Vehicle.State.QuantumTravel.State);
+        Assert.Equal(1234567.5, first.Vehicle.State.QuantumTravel.RemainingDistanceM);
+        Assert.True(first.Header.Sequence > 0);
+        Assert.True(first.Game.Debug.HasGpuMs);
+        var mfd = new MfdSnapshotStore(["game.debug.fps", "vehicle.state.quantum_travel.remaining_distance_m",
+            "actor.state.location.hierarchy.display_name"]);
+        mfd.Ingest(first, first.ToByteArray());
+        var fields = mfd.Current().Fields;
+        Assert.Equal(60, fields["game.debug.fps"].Value!.GetValue<float>());
+        Assert.Equal(1234567.5, fields["vehicle.state.quantum_travel.remaining_distance_m"].Value!.GetValue<double>());
+        Assert.Equal("[\"Synthetic system\",\"Synthetic station\"]",
+            fields["actor.state.location.hierarchy.display_name"].Value!.ToJsonString());
+        Assert.DoesNotContain("actor.state.player_name", fields.Keys);
 
         var unknown = await client.TriggerGameActionAsync(new() { ActionName = "not_a_game_action" }, cancellationToken: deadline.Token);
         Assert.Equal(TriggerGameActionStatus.UnknownAction, unknown.Status);

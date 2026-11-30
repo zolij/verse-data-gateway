@@ -56,12 +56,12 @@
         "frames_received": { "type": "integer", "minimum": 1 },
         "snapshot": {
           "type": "object",
-          "propertyNames": { "pattern": "^(actor|vehicle|weapons|force_feedback|turret)\\.[a-z_]+(\\.[a-z_]+)*$" },
+          "propertyNames": { "pattern": "^(header|game|actor|vehicle|weapons|force_feedback|turret)\\.[a-z_]+(\\.[a-z_]+)*$" },
           "additionalProperties": { "$ref": "#/$defs/snapshot" }
         },
         "statistics": {
           "type": "object",
-          "propertyNames": { "pattern": "^(actor|vehicle|weapons|force_feedback|turret)\\.[a-z_]+(\\.[a-z_]+)*$" },
+          "propertyNames": { "pattern": "^(header|game|actor|vehicle|weapons|force_feedback|turret)\\.[a-z_]+(\\.[a-z_]+)*$" },
           "additionalProperties": { "$ref": "#/$defs/statistics" }
         },
         "events": {

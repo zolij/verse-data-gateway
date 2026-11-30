@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
+using Sc.Game.Telemetry.V1;
 using VerseDataGateway.Core;
 using VerseDataGateway.Windows;
 
@@ -10,6 +11,9 @@ namespace VerseDataGateway.Tests;
 
 public sealed class ContractTests
 {
+    private static readonly JsonSchema PublishedSchema =
+        JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "telemetry.schema.json")));
+
     [Fact]
     public void MissingPortsUseDefaultsAndSavedPortsRemainUnchanged()
     {
@@ -26,15 +30,36 @@ public sealed class ContractTests
     [Fact]
     public void SerializedBatchesAndAcksMatchPublishedSchema()
     {
-        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "telemetry.schema.json")));
         var store = new TelemetryAggregator(["actor.state.uec_balance", "actor.vitals.heart_rate"], Guid.NewGuid());
         store.Ingest(new() { Actor = new() { State = new() { UecBalance = long.MaxValue }, Vitals = new() { HeartRate = float.NaN } } });
         var node = JsonNode.Parse(WireJson.Serialize(store.CloseWindow(0)!))!;
-        Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
+        Assert.True(PublishedSchema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
         using var ack = JsonDocument.Parse($$"""{"type":"telemetry.ack","schema_version":1,"batch_id":"{{Guid.NewGuid()}}"}""");
-        Assert.True(schema.Evaluate(ack.RootElement).IsValid);
+        Assert.True(PublishedSchema.Evaluate(ack.RootElement).IsValid);
         node["surprise"] = true;
-        Assert.False(schema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
+        Assert.False(PublishedSchema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
+    }
+
+    [Fact]
+    public void NewPtuSectionsRespectSelectionAndMatchPublishedSchema()
+    {
+        var store = new TelemetryAggregator(["header.sequence", "game.debug.fps", "actor.state.location.hierarchy.display_name"],
+            Guid.NewGuid());
+        var frame = new TelemetryStreamResponse
+        {
+            Header = new() { Sequence = ulong.MaxValue },
+            Game = new() { GameMode = "private mode", Debug = new() { Fps = 60, ShardName = "private shard" } },
+            Actor = new() { State = new() { PlayerName = "private player", Location = new() } }
+        };
+        frame.Actor.State.Location.Hierarchy.Add(new LocationName { Id = "private id", DisplayName = "Station" });
+        store.Ingest(frame);
+        var batch = store.CloseWindow(0)!;
+        var text = Encoding.UTF8.GetString(WireJson.Serialize(batch));
+        Assert.True(PublishedSchema.Evaluate(JsonSerializer.SerializeToElement(JsonNode.Parse(text))).IsValid);
+        Assert.Equal(ulong.MaxValue.ToString(), batch.Snapshot["header.sequence"].Value!.GetValue<string>());
+        Assert.Equal(60, batch.Statistics["game.debug.fps"].Mean);
+        Assert.Equal("[\"Station\"]", batch.Snapshot["actor.state.location.hierarchy.display_name"].Value!.ToJsonString());
+        Assert.DoesNotContain("private", text);
     }
 
     [Theory]

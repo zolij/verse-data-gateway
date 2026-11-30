@@ -16,6 +16,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     private bool doorsOpen, doorsLocked;
     private bool gear, vtol, transformation;
     private long? gearTransitionStarted;
+    private ulong sequence;
     private VehicleMasterMode mode = VehicleMasterMode.Scm;
     private readonly HashSet<Channel<GameEvent.Types.GameEventType>> subscribers = [];
 
@@ -108,6 +109,20 @@ public sealed class MockState(TimeProvider? timeProvider = null)
             var shieldsOperational = shieldGenerators && shieldEmitters;
             var result = new TelemetryStreamResponse
             {
+                Header = new() { Sequence = ++sequence, GameTimeUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds() },
+                Game = new()
+                {
+                    State = GameState.InGame, GameMode = "Synthetic mode",
+                    Debug = new()
+                    {
+                        Fps = 60, FrameTimeMs = 16.7f, MainThreadMs = 8, RenderThreadMs = 7, GpuMs = 10,
+                        Vram = new() { UsedMb = 2048, BudgetMb = 8192 },
+                        Network = new() { PingMs = 35, PacketLossPercent = 0.1f, BitsPerSecondIn = 100000, BitsPerSecondOut = 50000 },
+                        Server = new() { Fps = 25, MinFrameTimeMs = 30, MaxFrameTimeMs = 50, HitchCount = 1 },
+                        UniverseTimeUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+                        ShardId = "mock-shard", ShardName = "Synthetic shard"
+                    }
+                },
                 Actor = new()
                 {
                     Vitals = new()
@@ -123,7 +138,25 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                     {
                         Locomotion = seated ? ActorLocomotionState.Seated : ActorLocomotionState.OnFoot,
                         CrewRole = seated ? ActorCrewRole.Pilot : ActorCrewRole.Unspecified,
-                        SeatName = seated ? "Mock pilot seat" : "", UecBalance = 123456
+                        SeatName = seated ? "Mock pilot seat" : "", UecBalance = 123456,
+                        OperatorMode = seated ? ActorOperatorMode.Flight : ActorOperatorMode.Inactive,
+                        PlayerName = "Synthetic pilot", CrimeStat = 1,
+                        Location = new()
+                        {
+                            Hierarchy = { new LocationName { Id = "mock-system", DisplayName = "Synthetic system" },
+                                new LocationName { Id = "mock-station", DisplayName = "Synthetic station" } },
+                            Jurisdiction = new() { Id = "mock-jurisdiction", DisplayName = "Synthetic jurisdiction" },
+                            ArmisticeZone = true
+                        },
+                        TrackedContract = new()
+                        {
+                            Revision = 1, Details = new()
+                            {
+                                ContractId = "mock-contract", Title = "Synthetic contract", GiverName = "Synthetic giver",
+                                CurrentObjective = new() { Text = "Synthetic objective" }, ObjectivesCompleted = 1,
+                                ObjectivesTotal = 3, EndsAtUnixMs = clock.GetUtcNow().AddHours(1).ToUnixTimeMilliseconds()
+                            }
+                        }
                     },
                     Environment = new() { ExternalTemperature = 21, BreathableAtmosphere = true }
                 }
@@ -184,7 +217,13 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                         Faces = { shieldsOperational ? 0.8f : 0, shieldsOperational ? 0.7f : 0,
                             shieldsOperational ? 0.75f : 0, shieldsOperational ? 0.75f : 0 }
                     },
-                    MasterMode = new() { Mode = mode }
+                    MasterMode = new() { Mode = mode },
+                    QuantumTravel = new()
+                    {
+                        State = QuantumTravelState.Aligning, SpoolRatio = 0.6f, CalibrationRatio = 0.4f,
+                        Destination = new() { Id = "mock-destination", DisplayName = "Synthetic destination" },
+                        EtaSeconds = 120, RemainingDistanceM = 1234567.5
+                    }
                 }
             };
             result.Weapons = new()
