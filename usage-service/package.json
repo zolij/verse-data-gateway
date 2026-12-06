@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "jose": "^6.1.0"
+    "jose": "^6.2.19"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
