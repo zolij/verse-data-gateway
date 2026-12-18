@@ -163,6 +163,68 @@ public sealed class ContractTests
                 Directory.Delete(path);
             }
         }
+
+    }
+
+    [WindowsFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void FailedSettingsSaveRestoresBothCredentials()
+    {
+        static void AssertSaveFailure(Action save)
+        {
+            var error = Record.Exception(save);
+            Assert.NotNull(error);
+            Assert.IsNotType<SettingsStore.SettingsRollbackException>(error);
+            Assert.True(error is IOException or UnauthorizedAccessException, error.ToString());
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), "vdg-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(path);
+            var original = new GatewayOptions { GamePort = 29420 };
+            const string originalKey = "old-test-key";
+            const string originalPassphrase = "old-test-passphrase";
+            store.Save(original, originalKey, originalPassphrase);
+            var keyPath = Path.Combine(path, "api-key.bin");
+            var passphrasePath = Path.Combine(path, "game-telemetry-passphrase.bin");
+            var keyBytes = File.ReadAllBytes(keyPath);
+            var passphraseBytes = File.ReadAllBytes(passphrasePath);
+
+            using (new FileStream(Path.Combine(path, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                AssertSaveFailure(() => store.Save(original with { GamePort = 2942 }, "new-test-key", "new-test-passphrase"));
+            Assert.Equal(keyBytes, File.ReadAllBytes(keyPath));
+            Assert.Equal(passphraseBytes, File.ReadAllBytes(passphrasePath));
+            var restored = store.Load();
+            Assert.Equal(29420, restored.Options.GamePort);
+            Assert.Equal(originalKey, restored.Key);
+            Assert.Equal(originalPassphrase, restored.GamePassphrase);
+
+            using (new FileStream(passphrasePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                AssertSaveFailure(() => store.Save(original with { GamePort = 2942 }, "new-test-key", "new-test-passphrase"));
+            Assert.Equal(keyBytes, File.ReadAllBytes(keyPath));
+            Assert.Equal(passphraseBytes, File.ReadAllBytes(passphrasePath));
+            Assert.Equal(29420, store.Load().Options.GamePort);
+
+            var newPath = Path.Combine(path, "new");
+            Directory.CreateDirectory(Path.Combine(newPath, "settings.json"));
+            AssertSaveFailure(() => new SettingsStore(newPath).Save(new GatewayOptions(), "new-test-key", "new-test-passphrase"));
+            Assert.False(File.Exists(Path.Combine(newPath, "api-key.bin")));
+            Assert.False(File.Exists(Path.Combine(newPath, "game-telemetry-passphrase.bin")));
+            Directory.Delete(Path.Combine(newPath, "settings.json"));
+            Directory.Delete(newPath);
+        }
+        finally
+        {
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.GetFiles(path)) File.Delete(file);
+                var newPath = Path.Combine(path, "new");
+                if (Directory.Exists(Path.Combine(newPath, "settings.json"))) Directory.Delete(Path.Combine(newPath, "settings.json"));
+                if (Directory.Exists(newPath)) Directory.Delete(newPath);
+                Directory.Delete(path);
+            }
+        }
     }
 }
 

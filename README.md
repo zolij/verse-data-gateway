@@ -129,7 +129,9 @@ locations, contract details and shard identifiers: review selections before
 enabling access. An empty selection can be saved,
 but an enabled and configured destination with no selected fields cannot start.
 Applying settings stops the current run, clears its window/queue and disconnects
-local displays; Start again when ready. Already sent data cannot be recalled.
+local displays; Start again when ready. If saving fails, the application
+attempts to restore the previous encrypted credentials and warns if restoration
+also fails. Already sent data cannot be recalled.
 Receiver protocol or authentication errors are shown in collection status; when
 the MFD is also enabled, remote delivery stops without stopping the local MFD.
 

@@ -31,10 +31,51 @@ public sealed class SettingsStore(string? directory = null)
         options.Validate(requireDestination: false);
         if (key.Any(char.IsControl)) throw new ArgumentException("API key cannot contain control characters.");
         GameTelemetryAuthorization.Validate(gamePassphrase);
+        var settings = JsonSerializer.SerializeToUtf8Bytes(options, WireJson.Options);
         Directory.CreateDirectory(root);
-        SaveSecret(Path.Combine(root, "api-key.bin"), key);
-        SaveSecret(Path.Combine(root, "game-telemetry-passphrase.bin"), gamePassphrase);
-        AtomicWrite(Path.Combine(root, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(options, WireJson.Options));
+        var keyPath = Path.Combine(root, "api-key.bin");
+        var passphrasePath = Path.Combine(root, "game-telemetry-passphrase.bin");
+        var previousKey = ReadOptionalBytes(keyPath);
+        var previousPassphrase = ReadOptionalBytes(passphrasePath);
+        var keyWritten = false;
+        var passphraseWritten = false;
+        try
+        {
+            SaveSecret(keyPath, key);
+            keyWritten = true;
+            SaveSecret(passphrasePath, gamePassphrase);
+            passphraseWritten = true;
+            AtomicWrite(Path.Combine(root, "settings.json"), settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            var failures = new List<Exception>();
+            if (passphraseWritten) TryRestore(passphrasePath, previousPassphrase, failures);
+            if (keyWritten) TryRestore(keyPath, previousKey, failures);
+            if (failures.Count > 0)
+                throw new SettingsRollbackException(new AggregateException([ex, .. failures]));
+            throw;
+        }
+    }
+
+    private static byte[]? ReadOptionalBytes(string path)
+    {
+        try { return File.ReadAllBytes(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private static void TryRestore(string path, byte[]? previous, List<Exception> failures)
+    {
+        try
+        {
+            if (previous is null) File.Delete(path);
+            else AtomicWrite(path, previous);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            failures.Add(ex);
+        }
     }
 
     private static string LoadSecret(string path)
@@ -44,6 +85,9 @@ public sealed class SettingsStore(string? directory = null)
         try { return Encoding.UTF8.GetString(clear); }
         finally { CryptographicOperations.ZeroMemory(clear); }
     }
+
+    internal sealed class SettingsRollbackException(Exception innerException)
+        : IOException("The previous credentials could not be restored. Verify both credentials before starting collection.", innerException);
 
     private static void SaveSecret(string path, string value)
     {

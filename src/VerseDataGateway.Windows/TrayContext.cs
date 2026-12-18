@@ -257,7 +257,9 @@ internal sealed class TrayContext : ApplicationContext
             {
                 error = saved
                     ? "Settings were saved, but the usage statistics ID could not be deleted. No further reports will be sent."
-                    : "Settings were not saved. Collection remains stopped.";
+                    : ex is SettingsStore.SettingsRollbackException
+                        ? "Settings could not be saved or fully restored. Collection remains stopped."
+                        : "Settings were not saved. Collection remains stopped.";
                 MessageBox.Show(error + "\n\n" + ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
