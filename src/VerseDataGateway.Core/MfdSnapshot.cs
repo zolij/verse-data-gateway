@@ -30,6 +30,7 @@ public sealed class MfdSnapshotStore
     private Guid streamId = Guid.NewGuid();
     private sealed record StoredValue(JsonNode? Value, DateTimeOffset UpdatedAt, bool LastKnown, long Timestamp);
     private readonly Dictionary<string, StoredValue> snapshot = [];
+    private readonly TrackedContractState contract = new();
     private string connectionStatus = "disconnected";
     private DateTimeOffset? lastFrameAt;
     private long? lastFrameTimestamp;
@@ -53,6 +54,7 @@ public sealed class MfdSnapshotStore
         {
             streamId = Guid.NewGuid();
             snapshot.Clear();
+            contract.Reset();
             events.Clear();
             pageEvents.Clear();
             eventsDropped = 0;
@@ -69,6 +71,7 @@ public sealed class MfdSnapshotStore
         lock (gate)
         {
             snapshot.Clear();
+            contract.Reset();
             events.Clear();
             pageEvents.Clear();
             eventsDropped = 0;
@@ -86,6 +89,7 @@ public sealed class MfdSnapshotStore
         lock (gate)
         {
             connectionStatus = "disconnected";
+            contract.Reset();
             foreach (var path in snapshot.Keys.ToArray())
                 snapshot[path] = snapshot[path] with { LastKnown = true };
             sequence++;
@@ -106,6 +110,10 @@ public sealed class MfdSnapshotStore
             lastFrameAt = now;
             lastFrameTimestamp = timestamp;
             connectionStatus = "connected";
+            var contractUpdate = contract.Observe(frame);
+            if (contractUpdate == ContractDetailsUpdate.Clear)
+                foreach (var path in snapshot.Keys.Where(p => p.StartsWith(TrackedContractState.Prefix, StringComparison.Ordinal)).ToArray())
+                    snapshot.Remove(path);
             foreach (var section in TelemetryStreamResponse.Descriptor.Fields.InFieldNumberOrder())
             {
                 if (!section.Accessor.HasValue(frame))
@@ -135,9 +143,21 @@ public sealed class MfdSnapshotStore
                     continue;
                 }
                 foreach (var path in snapshot.Keys.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                    snapshot.Remove(path);
+                {
+                    if (path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal) &&
+                        contractUpdate is ContractDetailsUpdate.Retain or ContractDetailsUpdate.Pending)
+                        snapshot[path] = snapshot[path] with { LastKnown = contractUpdate == ContractDetailsUpdate.Pending };
+                    else
+                        snapshot.Remove(path);
+                }
                 foreach (var field in fields.Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal)))
                 {
+                    if (contractUpdate == ContractDetailsUpdate.Clear &&
+                        field.Path.StartsWith(TrackedContractState.Prefix, StringComparison.Ordinal))
+                        continue;
+                    if (field.Path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal) &&
+                        contractUpdate is ContractDetailsUpdate.Retain or ContractDetailsUpdate.Pending)
+                        continue;
                     var (value, invalid) = presence is null
                         ? FieldCatalog.Read(frame, field) : FieldCatalog.Read(frame, field, presence);
                     if (value is not null || invalid > 0)

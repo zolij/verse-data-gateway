@@ -89,4 +89,84 @@ public sealed class AggregationTests
         Assert.Empty(batch.Statistics);
         Assert.DoesNotContain("Secret", System.Text.Encoding.UTF8.GetString(WireJson.Serialize(batch)));
     }
+
+    [Fact]
+    public void ContractDetailsPersistPerRevisionAndClearForBothDestinations()
+    {
+        const string title = "actor.state.tracked_contract.details.title";
+        const string count = "actor.state.tracked_contract.details.objectives_completed";
+        var mfd = new MfdSnapshotStore([title, count]);
+        var remote = new TelemetryAggregator([title, count], Guid.NewGuid());
+
+        static TelemetryStreamResponse Frame(uint revision, ContractDetails? details) => new()
+        {
+            Actor = new() { State = new() { TrackedContract = new() { Revision = revision, Details = details } } }
+        };
+        void Ingest(TelemetryStreamResponse frame)
+        {
+            var payload = frame.ToByteArray();
+            mfd.Ingest(TelemetryStreamResponse.Parser.ParseFrom(payload), payload);
+            remote.Ingest(frame);
+        }
+
+        Ingest(Frame(1, new() { Title = "First", ObjectivesCompleted = 2, GiverName = "not selected" }));
+        var firstMfd = mfd.Current().Fields[title];
+        var firstRemote = remote.CloseWindow(0)!.Snapshot[title];
+        Ingest(Frame(1, null));
+        Assert.Equal("First", mfd.Current().Fields[title].Value!.GetValue<string>());
+        Assert.Equal(2u, mfd.Current().Fields[count].Value!.GetValue<uint>());
+        Assert.Equal(firstMfd.UpdatedAt, mfd.Current().Fields[title].UpdatedAt);
+        var retained = remote.CloseWindow(0)!;
+        Assert.Equal(firstRemote.UpdatedAt, retained.Snapshot[title].UpdatedAt);
+        Assert.Empty(retained.Statistics);
+        Assert.False(retained.Snapshot[title].LastKnown);
+
+        Ingest(Frame(2, null));
+        Assert.True(mfd.Current().Fields[title].LastKnown);
+        Assert.True(remote.CloseWindow(0)!.Snapshot[title].LastKnown);
+        Ingest(Frame(2, new() { Title = "Second", ObjectivesCompleted = 3 }));
+        Assert.Equal("Second", mfd.Current().Fields[title].Value!.GetValue<string>());
+        Assert.False(mfd.Current().Fields[title].LastKnown);
+        Assert.Equal("Second", remote.CloseWindow(0)!.Snapshot[title].Value!.GetValue<string>());
+
+        Ingest(new() { Actor = new() { State = new() } });
+        Assert.Empty(mfd.Current().Fields);
+        Assert.Empty(remote.CloseWindow(0)!.Snapshot);
+        Ingest(Frame(3, null));
+        Assert.Empty(mfd.Current().Fields);
+        Assert.Null(remote.CloseWindow(0));
+        Ingest(Frame(3, new() { Title = "Third" }));
+        remote.CloseWindow(0);
+        Ingest(new());
+        Assert.Empty(mfd.Current().Fields);
+        Assert.Empty(remote.CloseWindow(0)!.Snapshot);
+
+        Ingest(Frame(4, new() { Title = "Fourth" }));
+        mfd.StartStream();
+        remote.StartStream();
+        Ingest(Frame(4, null));
+        Assert.Empty(mfd.Current().Fields);
+        Assert.Null(remote.CloseWindow(0));
+    }
+
+    [Fact]
+    public void ContractRevisionZeroClearsSelectedDetails()
+    {
+        const string title = "actor.state.tracked_contract.details.title";
+        var mfd = new MfdSnapshotStore([title]);
+        var remote = new TelemetryAggregator([title], Guid.NewGuid());
+        var frame = new TelemetryStreamResponse
+        {
+            Actor = new() { State = new() { TrackedContract = new()
+                { Revision = 1, Details = new() { Title = "Tracked" } } } }
+        };
+        mfd.Ingest(frame);
+        remote.Ingest(frame);
+        remote.CloseWindow(0);
+        frame.Actor.State.TrackedContract.Revision = 0;
+        mfd.Ingest(frame);
+        remote.Ingest(frame);
+        Assert.Empty(mfd.Current().Fields);
+        Assert.Empty(remote.CloseWindow(0)!.Snapshot);
+    }
 }

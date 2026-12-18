@@ -71,6 +71,14 @@ Even `last_known: false` is not a freshness guarantee: always inspect `updated_a
 A newly received section replaces its previous snapshot, including absent fields.
 No prior stream snapshot survives a new game connection.
 
+Tracked contract details are an exception: the game sends details only once per
+revision. The gateway retains selected details with their original receive time.
+While a new revision's details are pending, the previous details are marked
+`last_known`. Stopping tracking, a missing actor or revision zero clears them.
+Clearing the only selected contract fields may produce a batch with an empty
+snapshot; receivers should treat each batch snapshot as the complete current
+gateway snapshot rather than merging it into the previous one.
+
 Statistics cover only new valid samples in this window. `mean` is sample-weighted,
 not time-weighted. No invented units or scaling. Absent optional values do not
 become zero; protobuf scalars without presence can legitimately be zero/false.
