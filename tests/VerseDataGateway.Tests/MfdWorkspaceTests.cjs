@@ -80,6 +80,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   let remote = startEmpty ? null : profile(1), poll, failedProfile = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
   const actionRequests = [];
   const savedBodies = [];
+  const exports = [];
   const shieldPower = "vehicle.state.power.shield_generators";
   const shieldLevel = "vehicle.state.shields.level";
   const fields = mappedAction ? [
@@ -165,9 +166,10 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     } },
     window: { addEventListener() {}, confirm: () => true },
     localStorage: { getItem: () => preference ? JSON.stringify(preference) : null, setItem() {} },
-    MfdFocus: { update() {} }, AbortSignal, TextEncoder, crypto: webcrypto,
+    MfdFocus: { update() {} }, AbortSignal, TextEncoder, Blob, crypto: webcrypto,
+    URL: { createObjectURL: blob => { exports.push(blob); return "blob:test"; }, revokeObjectURL() {} },
     Option: function (text, value) { return Object.assign(element(), { textContent: text, value }); },
-    setInterval: callback => { poll = callback; },
+    setInterval: callback => { poll = callback; }, setTimeout() {},
     fetch: async (url, options) => {
       if (url.endsWith("/fields")) return response(200, fields);
       if (url.endsWith("/events")) return response(200, [enter]);
@@ -240,7 +242,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   await workspace.start();
   assert.equal(getElement("page-title").textContent, startEmpty ? "Your flight deck" : "Flight");
   return {
-    workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies,
+    workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies, exports,
     setActions: value => { actionCatalog = value; },
     changeActionCatalog: () => { actionCatalog = actionCatalog.map(action => ({ ...action, mapping_verified: true })); },
     update: () => { remote = profile(2); },
@@ -971,6 +973,51 @@ test("life support and empty starters create the selected layout without sharing
     assert.equal(view.actionRequests.length, 0);
     assert.equal(view.savedBodies.length, 0);
   }
+});
+
+test("starter preview distinguishes fully shared fields and cancellation leaves the current profile intact", async () => {
+  const paths = [
+    "actor.vitals.health.current", "actor.vitals.health.max", "actor.vitals.oxygen.current", "actor.vitals.oxygen.max",
+    "actor.vitals.hunger.current", "actor.vitals.hunger.max", "actor.vitals.thirst.current", "actor.vitals.thirst.max",
+    "actor.vitals.body_temperature.current", "actor.vitals.heart_rate", "actor.environment.external_temperature",
+    "actor.environment.ambient_radiation_rate", "actor.environment.breathable_atmosphere",
+    "actor.vitals.gravity", "actor.vitals.pressure"
+  ];
+  const view = await fixture({ extraFields: paths.map(path => ({ path, repeated: false, numeric: true })) });
+  view.element("new-profile").click();
+  view.element("starter-actor").click();
+  assert.match(view.element("starter-readiness").textContent, /All listed fields are shared.*may not provide/);
+  assert.equal(view.element("starter-missing-details").hidden, true);
+  view.element("cancel-starter").click();
+  assert.equal(view.element("profile-select").value, "ship");
+  assert.equal(view.element("editor-toolbar").hidden, true);
+  assert.equal(view.savedBodies.length, 0);
+});
+
+test("draft save errors remain visible in the editor", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  view.element("new-profile").click();
+  view.element("starter-empty").click();
+  await view.element("create-starter").click();
+  view.element("profile-name").listeners.get("input")({ target: { value: "" } });
+  await view.element("save-profile").click();
+  assert.equal(view.element("editor-error").hidden, false);
+  assert.match(view.element("editor-error").textContent, /Invalid profile schema, name or page count/);
+  assert.equal(view.element("editor-toolbar").hidden, false);
+  assert.equal(view.savedBodies.length, 0);
+});
+
+test("a draft can be exported from the editor without saving it", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  view.element("new-profile").click();
+  view.element("starter-actor").click();
+  await view.element("create-starter").click();
+  await view.element("export-draft").click();
+  const exported = JSON.parse(await view.exports[0].text());
+  assert.equal(exported.name, "Life support");
+  assert.equal(exported.pages[0].tiles.length, 2);
+  assert.equal(view.savedBodies.length, 0);
+  assert.match(view.element("workspace-message").textContent, /Unsaved draft exported/);
 });
 
 test("a profile response completing after reset does not restore a previous session", async () => {

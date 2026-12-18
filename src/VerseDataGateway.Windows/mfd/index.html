@@ -31,7 +31,7 @@
     </section>
 
     <section id="dashboard" hidden aria-label="Telemetry display">
-      <div class="display-bar"><span id="view-kicker">YOUR DISPLAY / LIVE</span><span id="frame-age">NO FRAME</span></div>
+      <div class="display-bar"><span id="view-kicker">YOUR DISPLAY / OVERVIEW</span><span id="frame-age">NO FRAME</span></div>
       <div class="workspace-toolbar">
         <label class="profile-picker">DISPLAY PROFILE<select id="profile-select" aria-label="Display profile"><option value="">Choose a profile</option></select></label>
         <div class="toolbar-actions">
@@ -52,10 +52,15 @@
         </div>
       </div>
       <p id="workspace-message" class="workspace-message" role="status" aria-live="polite"></p>
-      <div id="conflict-actions" class="conflict-actions" hidden>
-        <span>YOUR DRAFT IS SAFE / THIS DISPLAY CHANGED ELSEWHERE</span>
-        <button id="reload-profile" type="button" data-action>RELOAD FROM PC</button>
-        <button id="save-copy" type="button" data-action>SAVE AS NEW PROFILE</button>
+      <div id="editor-actions" class="editor-heading" hidden>
+        <div><span class="section-index">UNSAVED DRAFT</span><h2>Make it yours</h2></div>
+        <div class="toolbar-actions"><button id="save-profile" class="accent-button" type="button" data-action>Save display</button><button id="cancel-edit" type="button" data-action>Discard draft</button></div>
+        <p id="editor-error" class="editor-error" role="alert" hidden></p>
+        <div id="conflict-actions" class="conflict-actions" hidden>
+          <span>YOUR DRAFT IS SAFE / THIS DISPLAY CHANGED ELSEWHERE</span>
+          <button id="reload-profile" type="button" data-action>RELOAD FROM PC</button>
+          <button id="save-copy" type="button" data-action>SAVE AS NEW PROFILE</button>
+        </div>
       </div>
       <div class="page-bar">
         <nav id="page-navigation" class="page-navigation" aria-label="Profile pages"></nav>
@@ -67,7 +72,6 @@
       </div>
       <p id="page-trigger-summary" class="trigger-summary"></p>
       <div id="editor-toolbar" class="editor-toolbar" hidden>
-        <div class="editor-heading"><div><span class="section-index">EDITING / UNSAVED DRAFT</span><h2>Make it yours</h2></div><div class="toolbar-actions"><button id="save-profile" class="accent-button" type="button" data-action>Save display</button><button id="cancel-edit" type="button" data-action>Discard draft</button></div></div>
         <label>PROFILE NAME<input id="profile-name" maxlength="80" required></label>
         <label>PAGE NAME<input id="page-name" maxlength="80" required></label>
         <details class="trigger-disclosure">
@@ -84,6 +88,7 @@
             <div id="trigger-options" class="trigger-options"></div>
           </fieldset>
         </details>
+        <details class="trigger-disclosure"><summary>More draft options</summary><div class="page-actions"><button id="export-draft" type="button" data-action>Export draft</button><p class="library-note">Download this draft without saving it to the PC.</p></div></details>
       </div>
       <div class="workspace-body">
         <section class="display-surface" aria-label="Custom instruments">

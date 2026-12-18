@@ -160,6 +160,8 @@ const MfdWorkspace = (() => {
   function notice(message, error = false) {
     $("workspace-message").textContent = [message, preferenceWarning].filter(Boolean).join(" ");
     $("workspace-message").classList.toggle("error", error || !!preferenceWarning);
+    $("editor-error").textContent = error || preferenceWarning ? $("workspace-message").textContent : "";
+    $("editor-error").hidden = !$("editor-error").textContent;
   }
   const clone = value => JSON.parse(JSON.stringify(value));
   function uuid() {
@@ -229,6 +231,8 @@ const MfdWorkspace = (() => {
   function controls() {
     const editing = draft !== null;
     MfdFocus.update(!busy && !editing && !!saved, !editing && !!saved);
+    $("dashboard").classList.toggle("editing", editing);
+    $("editor-actions").hidden = !editing;
     $("editor-toolbar").hidden = !editing;
     $("field-library").hidden = !editing;
     $("workspace-message").setAttribute("aria-busy", String(busy));
@@ -327,7 +331,7 @@ const MfdWorkspace = (() => {
     $("empty-display").hidden = !!page()?.tiles.length;
     $("empty-display").querySelector("h3").textContent = !current ? "Create your first MFD." : draft ? "Choose your instruments." : "This page is a blank canvas.";
     $("empty-display").querySelector("p").textContent = !current ? "Choose the data and controls that matter to you." :
-      draft ? "Add a field, control or combined template from the library." : "Select EDIT to add your own telemetry tiles.";
+      draft ? "Add a field, control or combined template from the library." : "Select Edit layout to add your own telemetry tiles.";
     $("empty-create").hidden = !!current;
     $("empty-edit").hidden = !current || !!draft;
     $("empty-add").hidden = !draft;
@@ -505,12 +509,12 @@ const MfdWorkspace = (() => {
         if (checkbox.checked)
           accepted = MfdPageTriggers.assign(draft.pages, pageId, type, (oldPage, newPage) =>
             window.confirm('Move "' + readable(type) + '" from "' + oldPage.name + '" to "' + newPage.name +
-              '"? The old page will lose this trigger. Save to PC to publish the change.'));
+              '"? The old page will lose this trigger. Save display to publish the change.'));
         else page().trigger_events = (page().trigger_events ?? []).filter(event => event !== type);
         renderTriggers();
         controls();
         $("trigger-options").querySelector('[data-event="' + CSS.escape(type) + '"]')?.focus();
-        notice(accepted ? "Page triggers updated in the draft. Save to PC to activate them." : "Trigger unchanged.");
+        notice(accepted ? "Page triggers updated in the draft. Save display to activate them." : "Trigger unchanged.");
       });
       option.append(checkbox, description);
       $("trigger-options").append(option);
@@ -1176,6 +1180,11 @@ const MfdWorkspace = (() => {
     for (const id of Object.keys(starters))
       $("starter-" + id).addEventListener("click", () => { selectedStarter = id; renderStarter(); });
     $("cancel-starter").addEventListener("click", () => $("starter-dialog").close());
+    $("starter-dialog").addEventListener("close", () => {
+      if (draft) return;
+      if (!$("empty-create").hidden) $("empty-create").focus();
+      else $("profile-actions-menu").querySelector("summary").focus();
+    });
     $("create-starter").addEventListener("click", () => run(() => {
       const starter = starters[selectedStarter];
       draft = { schema_version: 1, name: starter.name, pages: [{
@@ -1280,9 +1289,11 @@ const MfdWorkspace = (() => {
         validate(next); draft = next;
         $("tile-message").textContent = "";
         $("tile-dialog").close(); render();
+        cards.get(tile.id)?.card.querySelector(".tile-menu > summary")?.focus();
       } catch (error) { $("tile-message").textContent = error.message; }
     });
     $("export-profile").addEventListener("click", () => run(exportProfile));
+    $("export-draft").addEventListener("click", () => run(exportProfile));
     $("import-profile").addEventListener("click", () => $("import-file").click());
     $("import-file").addEventListener("change", event => {
       const file = event.target.files[0];
