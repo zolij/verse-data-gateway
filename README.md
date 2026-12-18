@@ -174,6 +174,9 @@ to add more library items, or move existing tiles into it. Each card can contain
 up to 16 independently configured values, status indicators, lists and controls.
 The library also offers editable combined templates for observed relationships.
 Templates do not enable fields; unavailable components remain visible.
+SDK-based Quantum travel, Thruster boost and Actor vitals templates are also
+available. Select each needed field in PC MFD settings; vitals shown as a
+percentage also require the corresponding maximum field.
 Observations are correlations, not proof that a command caused a state change.
 Combined cards show values and controls together, with shared availability
 warnings and separate feedback for each control. Existing combined profiles

@@ -446,9 +446,10 @@ Automatic field formats are:
 | --- | --- |
 | `vehicle.state.shields.level`, `vehicle.state.shields.faces` | 0–1 ratios |
 | `vehicle.state.flight.instruments.hydrogen_fuel` | 0–1 ratio |
-| `vehicle.state.flight.instruments.quantum_fuel` | 0–100 default; scale unverified in the earlier sampled PTU feed |
+| `vehicle.state.flight.instruments.quantum_fuel` | 0–1 ratio |
+| `vehicle.state.health`, boost output and reserves, quantum spool and calibration ratios | 0–1 ratios |
 | `actor.vitals.health.current`, `actor.vitals.oxygen.current`, `actor.vitals.hunger.current`, `actor.vitals.thirst.current` | Current divided by the corresponding `.max` |
-| Other fields, including temperature and unverified vehicle health scales | Raw values |
+| Other fields, including temperature | Raw values |
 
 For `percent_max`, both fields must be shared and received. The maximum must
 be finite, positive, and have the same `updated_at` and `last_known` status as

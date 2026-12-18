@@ -442,6 +442,26 @@ test("all built-in templates render direct, descriptive controls", async () => {
   assert.deepEqual(view.actionRequests, []);
 });
 
+test("SDK telemetry templates add only editable fields without triggering actions", async () => {
+  const view = await fixture({ withAction: true });
+  await view.element("edit-profile").click();
+  for (const index of [9, 10, 11]) view.element("preset-results").children[index].click();
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.label), ["Quantum travel", "Thruster boost", "Actor vitals"]);
+  assert.deepEqual(groups.map(group => group.components.map(item => item.field)), [
+    ["vehicle.state.quantum_travel.state", "vehicle.state.quantum_travel.spool_ratio",
+      "vehicle.state.quantum_travel.calibration_ratio", "vehicle.state.quantum_travel.destination.display_name",
+      "vehicle.state.quantum_travel.eta_seconds", "vehicle.state.quantum_travel.remaining_distance_m"],
+    ["vehicle.state.flight.instruments.boost.engaged", "vehicle.state.flight.instruments.boost.output",
+      "vehicle.state.flight.instruments.boost.reserves", "vehicle.state.flight.instruments.boost.critical"],
+    ["actor.vitals.health.current", "actor.vitals.oxygen.current", "actor.vitals.hunger.current",
+      "actor.vitals.thirst.current", "actor.vitals.body_temperature.current", "actor.vitals.heart_rate"]
+  ]);
+  assert.ok(groups.every(group => group.components.every(item => item.widget === "value" && item.format === "auto")));
+  assert.deepEqual(view.actionRequests, []);
+});
+
 test("previously saved template controls remain visible and survive editing", async () => {
   const view = await fixture({ mappedAction: true, previousLights: true });
   const components = view.element("custom-cards").children[0].children[1].children;
