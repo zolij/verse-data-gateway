@@ -55,8 +55,9 @@ For the recovered game-side schema, see the
 
 ## Windows quick start
 
-The game configuration below is retained for testing; it did not start the
-game-side service in the last checked PTU session.
+The PTU 5.0.205.26720 game log confirms that the local `GameTelemetryService`
+is configured at `127.0.0.1:29420`. This confirms service startup, not
+end-to-end telemetry or control compatibility.
 
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
    install it for your Windows user, then launch it from the Start menu/tray.
