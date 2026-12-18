@@ -81,6 +81,19 @@ const MfdWorkspace = (() => {
       ["actor.state.tracked_contract.details.ends_at_unix_ms", "Expires (UTC)"]
     ] }
   ];
+  const starters = {
+    flight: {
+      name: "Flight deck",
+      description: "Flight instruments, fuel, vehicle condition and essential ship controls.",
+      presets: ["Flight instruments", "Fuel reserves", "Vehicle condition", "Landing gear", "Vehicle lights", "System power"]
+    },
+    actor: {
+      name: "Life support",
+      description: "Your vital signs and the environment around you.",
+      presets: ["Actor vitals", "Actor environment"]
+    },
+    empty: { name: "My MFD", description: "Start with an empty page and choose every instrument yourself.", presets: [] }
+  };
   const presetActionLabels = {
     v_lights: "Toggle", v_lights_on: "On", v_lights_off: "Off",
     v_toggle_landing_system: "Toggle", v_deploy_landing_system: "Deploy", v_retract_landing_system: "Retract",
@@ -131,7 +144,7 @@ const MfdWorkspace = (() => {
   }
   let getToken, repaint;
   let catalog = [], actions = [], actionLibrary = [], actionError = "", libraryError = "", summaries = [], saved = null, draft = null, pageId = null;
-  let actionFeedback = new Map(), actionPending = new Set();
+  let actionFeedback = new Map(), actionPending = new Set(), selectedStarter = "flight";
   let cards = new Map(), groups = new Map(), busy = false, polling = false, etag = null, epoch = 0, viewVersion = 0;
   let tileId = null, tileParent = null, selectedGroup = null, preference = null;
   let preferenceWarning = "";
@@ -155,6 +168,34 @@ const MfdWorkspace = (() => {
     bytes[8] = (bytes[8] & 63) | 128;
     const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  function presetTile(preset) {
+    const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
+    return { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
+      ...presetFields(preset).map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
+      ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
+    ] };
+  }
+  function renderStarter() {
+    const starter = starters[selectedStarter];
+    for (const id of Object.keys(starters))
+      $("starter-" + id).setAttribute("aria-pressed", String(id === selectedStarter));
+    $("starter-description").textContent = starter.description;
+    const chosen = starter.presets.map(name => presets.find(preset => preset.label === name));
+    $("starter-contents").textContent = chosen.length ? "Includes: " + chosen.map(item => item.label).join(", ") + "." : "No instruments are added.";
+    const shared = new Set(catalog.map(field => field.path));
+    const missing = new Map();
+    for (const preset of chosen)
+      for (const [path, name] of [...presetFields(preset), ...(preset.requires ?? [])])
+        if (!shared.has(path)) missing.set(path, name);
+    const list = $("starter-missing");
+    list.replaceChildren();
+    for (const [path, name] of missing)
+      list.append(node("li", "", name + " — " + path));
+    $("starter-readiness").textContent = missing.size
+      ? missing.size + " required or optional fields are not shared on the PC. Add them in gateway settings if needed; values may still be unavailable in game."
+      : chosen.length ? "All listed fields are shared on the PC. The game may not provide every value." : "You can add instruments and controls in the editor.";
+    $("starter-missing-details").hidden = !missing.size;
   }
   const readable = MfdPresentation.readable;
   const actionLabel = name => readable(name.replace(/^v_/, ""));
@@ -198,6 +239,8 @@ const MfdWorkspace = (() => {
     $("copy-profile").disabled ||= summaries.length >= limits.profiles;
     $("export-profile").disabled = busy || !profile();
     $("new-profile").disabled = busy || editing || summaries.length >= limits.profiles;
+    $("empty-create").disabled = $("new-profile").disabled;
+    $("empty-edit").disabled = $("edit-profile").disabled;
     $("import-profile").disabled = busy || editing || summaries.length >= limits.profiles;
     $("add-page").disabled = busy || (draft?.pages.length ?? 0) >= limits.pages;
     $("delete-page").disabled = busy || (draft?.pages.length ?? 0) <= 1;
@@ -225,8 +268,12 @@ const MfdWorkspace = (() => {
       if (error.status === 412 && draft) $("conflict-actions").hidden = false;
     } finally {
       busy = false; controls(); repaint?.();
-      if (focusTile && focusLabel && !$("tile-dialog").open)
-        $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`)?.focus();
+      if (focusTile && focusLabel && !$("tile-dialog").open) {
+        const target = $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`);
+        const menu = target?.closest(".tile-menu");
+        if (menu) menu.open = true;
+        target?.focus();
+      }
     }
   }
   function remember() {
@@ -281,6 +328,10 @@ const MfdWorkspace = (() => {
     $("empty-display").querySelector("h3").textContent = !current ? "Create your first MFD." : draft ? "Choose your instruments." : "This page is a blank canvas.";
     $("empty-display").querySelector("p").textContent = !current ? "Choose the data and controls that matter to you." :
       draft ? "Add a field, control or combined template from the library." : "Select EDIT to add your own telemetry tiles.";
+    $("empty-create").hidden = !!current;
+    $("empty-edit").hidden = !current || !!draft;
+    $("empty-add").hidden = !draft;
+    $("library-jump").hidden = !draft;
     cards = new Map();
     groups = new Map();
     $("custom-cards").replaceChildren();
@@ -732,6 +783,9 @@ const MfdWorkspace = (() => {
   // Editor functions are kept separate from the telemetry paint path.
   function addTileControls(card, tile, parent = null) {
     const controls = node("div", "tile-controls");
+    const menu = node("details", "tile-menu");
+    const summary = node("summary", "", "Edit " + tile.label);
+    menu.append(summary);
     const handle = node("button", "drag-handle", "MOVE / DRAG OR ARROW KEYS");
     handle.type = "button";
     handle.setAttribute("aria-label", "Move " + tile.label + " with drag or arrow keys");
@@ -817,7 +871,8 @@ const MfdWorkspace = (() => {
       button.addEventListener("click", () => run(action));
       controls.append(button);
     }
-    card.append(controls);
+    menu.append(controls);
+    card.append(menu);
   }
   function moveTile(id, delta, parent = null) {
     const tiles = parent ? parent.components : page().tiles;
@@ -850,11 +905,7 @@ const MfdWorkspace = (() => {
       button.addEventListener("click", () => {
         if (busy) return;
         if (page().tiles.length >= limits.tiles) { notice("This page has reached the 64 tile limit.", true); return; }
-        const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
-        const group = { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
-          ...fields.map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
-          ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
-        ] };
+        const group = presetTile(preset);
         page().tiles.push(group);
         selectedGroup = group.id;
         render();
@@ -1112,11 +1163,28 @@ const MfdWorkspace = (() => {
       if (!canLeave()) { renderProfiles(); return; }
       run(() => selectProfile(id));
     });
-    $("new-profile").addEventListener("click", () => run(() => {
-      draft = { schema_version: 1, name: "My MFD", pages: [{ id: uuid(), name: "Page 1", tiles: [] }] };
+    $("new-profile").addEventListener("click", () => {
+      if (busy || draft || summaries.length >= limits.profiles) return;
+      selectedStarter = "flight";
+      renderStarter();
+      $("starter-dialog").showModal();
+    });
+    $("empty-create").addEventListener("click", () => $("new-profile").click());
+    $("empty-edit").addEventListener("click", () => $("edit-profile").click());
+    $("empty-add").addEventListener("click", () => { $("field-library").open = true; });
+    $("library-jump").addEventListener("click", () => { $("field-library").open = true; });
+    for (const id of Object.keys(starters))
+      $("starter-" + id).addEventListener("click", () => { selectedStarter = id; renderStarter(); });
+    $("cancel-starter").addEventListener("click", () => $("starter-dialog").close());
+    $("create-starter").addEventListener("click", () => run(() => {
+      const starter = starters[selectedStarter];
+      draft = { schema_version: 1, name: starter.name, pages: [{
+        id: uuid(), name: starter.name, tiles: starter.presets.map(name => presetTile(presets.find(item => item.label === name)))
+      }] };
       saved = null; pageId = draft.pages[0].id;
-      render(); notice("Build your display, then SAVE TO PC.");
-    }).then(() => { if (draft) { $("profile-name").focus(); $("profile-name").select(); } }));
+      $("starter-dialog").close();
+      render(); renderLibrary(); notice("Your layout is a draft. Save it to share it with your displays.");
+    }).then(() => { if (draft) $("profile-name").focus(); }));
     $("edit-profile").addEventListener("click", () => run(async () => {
       catalog = (await api("fields")).data;
       saved = (await api("profiles/" + saved.id)).data;

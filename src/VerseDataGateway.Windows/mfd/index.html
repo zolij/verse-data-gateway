@@ -21,7 +21,7 @@
     <div class="security-note"><strong>Local network only</strong><span>HTTP is unencrypted. Paired displays can control the game; use only on a trusted network.</span></div>
 
     <section id="pairing" class="pairing" aria-labelledby="pair-title">
-      <div class="pairing-intro"><span class="section-index">DEVICE ACCESS / 01</span><h2 id="pair-title">Your display,<br><em>connected.</em></h2><p>Scan the QR code on the gateway, or enter its one-use code here. Pairing grants this display access immediately.</p></div>
+      <div class="pairing-intro"><span class="section-index">DISPLAY SETUP / 01</span><h2 id="pair-title">Your flight deck.<br><em>Ready when you are.</em></h2><p>Connect this device to your gateway on a trusted local network.</p><ol class="setup-steps"><li>Open the gateway on your PC and start local MFD access.</li><li>Scan its pairing QR code, or enter the six-digit code here.</li></ol><p>Pairing grants this display access immediately. Codes expire after two minutes.</p></div>
       <form id="pair-form" class="pair-form">
         <label for="pair-code">PAIRING CODE</label>
         <input id="pair-code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required placeholder="000000">
@@ -31,20 +31,21 @@
     </section>
 
     <section id="dashboard" hidden aria-label="Telemetry display">
-      <div class="display-bar"><span id="view-kicker">DISPLAY / TELEMETRY + CONTROLS</span><span id="frame-age">NO FRAME</span><button id="unpair-button" class="text-button" type="button">Pair again</button></div>
+      <div class="display-bar"><span id="view-kicker">YOUR DISPLAY / LIVE</span><span id="frame-age">NO FRAME</span></div>
       <div class="workspace-toolbar">
         <label class="profile-picker">DISPLAY PROFILE<select id="profile-select" aria-label="Display profile"><option value="">Choose a profile</option></select></label>
         <div class="toolbar-actions">
-          <button id="focus-button" type="button" aria-pressed="false" disabled>Focus mode</button>
-          <button id="new-profile" class="accent-button" type="button" data-action>New profile</button>
-          <button id="edit-profile" type="button" data-action>Edit</button>
+          <button id="focus-button" type="button" aria-pressed="false" disabled>Open display mode</button>
+          <button id="edit-profile" class="accent-button" type="button" data-action>Edit layout</button>
           <details id="profile-actions-menu" class="profile-menu">
-            <summary>Profile actions</summary>
+            <summary>Manage displays</summary>
             <div class="profile-menu-items">
+              <button id="new-profile" type="button" data-action>New display</button>
               <button id="copy-profile" type="button" data-action>Duplicate</button>
               <button id="export-profile" type="button" data-action>Export</button>
               <button id="import-profile" type="button" data-action>Import</button>
               <button id="delete-profile" type="button" data-action>Delete</button>
+              <button id="unpair-button" type="button">Pair again</button>
             </div>
           </details>
           <input id="import-file" type="file" accept=".json,application/json" hidden>
@@ -52,13 +53,13 @@
       </div>
       <p id="workspace-message" class="workspace-message" role="status" aria-live="polite"></p>
       <div id="conflict-actions" class="conflict-actions" hidden>
-        <span>YOUR DRAFT IS SAFE</span>
+        <span>YOUR DRAFT IS SAFE / THIS DISPLAY CHANGED ELSEWHERE</span>
         <button id="reload-profile" type="button" data-action>RELOAD FROM PC</button>
         <button id="save-copy" type="button" data-action>SAVE AS NEW PROFILE</button>
       </div>
       <div class="page-bar">
         <nav id="page-navigation" class="page-navigation" aria-label="Profile pages"></nav>
-        <button id="leave-focus" type="button" aria-label="Exit focus mode" hidden>EXIT FOCUS</button>
+        <button id="leave-focus" type="button" aria-label="Exit display mode" hidden>EXIT DISPLAY</button>
       </div>
       <div id="focus-feedback" class="focus-feedback" hidden>
         <p id="focus-message" role="status"></p>
@@ -66,33 +67,34 @@
       </div>
       <p id="page-trigger-summary" class="trigger-summary"></p>
       <div id="editor-toolbar" class="editor-toolbar" hidden>
+        <div class="editor-heading"><div><span class="section-index">EDITING / UNSAVED DRAFT</span><h2>Make it yours</h2></div><div class="toolbar-actions"><button id="save-profile" class="accent-button" type="button" data-action>Save display</button><button id="cancel-edit" type="button" data-action>Discard draft</button></div></div>
         <label>PROFILE NAME<input id="profile-name" maxlength="80" required></label>
         <label>PAGE NAME<input id="page-name" maxlength="80" required></label>
         <details class="trigger-disclosure">
-          <summary>Auto-switch page on game events</summary>
+          <summary>Page settings and automatic switching</summary>
+          <div class="toolbar-actions page-actions">
+            <button id="add-page" type="button" data-action>Add page</button>
+            <button id="page-before" type="button" data-action>Move page left</button>
+            <button id="page-after" type="button" data-action>Move page right</button>
+            <button id="delete-page" type="button" data-action>Delete page</button>
+          </div>
           <fieldset class="page-triggers">
             <legend>AUTO-SWITCH TO THIS PAGE</legend>
             <p id="trigger-note" class="library-note"></p>
             <div id="trigger-options" class="trigger-options"></div>
           </fieldset>
         </details>
-        <div class="toolbar-actions">
-          <button id="add-page" type="button" data-action>ADD PAGE</button>
-          <button id="page-before" type="button" data-action>PAGE LEFT</button>
-          <button id="page-after" type="button" data-action>PAGE RIGHT</button>
-          <button id="delete-page" type="button" data-action>DELETE PAGE</button>
-          <button id="save-profile" class="accent-button" type="button" data-action>SAVE TO PC</button>
-          <button id="cancel-edit" type="button" data-action>CANCEL</button>
-        </div>
       </div>
       <div class="workspace-body">
         <section class="display-surface" aria-label="Custom instruments">
-          <div class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div></div>
-          <div id="empty-display" class="empty-display"><span class="empty-mark" aria-hidden="true">+</span><h3>Create your first MFD.</h3><p>Choose the data and controls that matter to you.</p></div>
+          <div id="display-canvas" class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div><a id="library-jump" class="button-link" href="#field-library" hidden>Add instruments</a></div>
+          <div id="empty-display" class="empty-display"><span class="empty-mark" aria-hidden="true">+</span><h3>Create your first MFD.</h3><p>Choose the data and controls that matter to you.</p><button id="empty-create" class="accent-button" type="button">Create a display</button><button id="empty-edit" type="button" hidden>Edit this page</button><a id="empty-add" class="button-link" href="#field-library" hidden>Add instruments</a></div>
           <div id="custom-cards" class="instrument-grid"></div>
         </section>
-        <aside id="field-library" class="field-library" hidden aria-label="Add telemetry and controls">
-          <span class="section-index">DISPLAY LIBRARY</span><h2>Add an instrument or control</h2>
+        <details id="field-library" class="field-library" hidden open>
+          <summary>Add instruments and controls</summary>
+          <a class="library-return" href="#display-canvas">Back to layout</a>
+          <span class="section-index">DISPLAY LIBRARY</span><h2>Choose what matters</h2>
           <label for="field-search">SEARCH TEMPLATES, FIELDS AND CONTROLS</label><input id="field-search" type="search" placeholder="Speed, shields, oxygen...">
           <p class="library-note">Add a template, then share its fields in PC MFD settings. Individual fields listed below are already shared. Use COMBINE on a tile to build your own card.</p>
           <nav class="library-navigation" aria-label="Library sections">
@@ -101,18 +103,31 @@
           <div class="library-results">
             <div id="preset-results" class="field-group"></div><div id="field-results"></div><div id="action-results" class="field-group"></div>
           </div>
-        </aside>
+        </details>
       </div>
       <footer><span>LOCAL DISPLAY / GAME CONTROLS</span><span>USE ONLY ON A TRUSTED NETWORK</span></footer>
     </section>
-    <dialog id="tile-dialog" class="tile-dialog">
+    <dialog id="starter-dialog" class="tile-dialog starter-dialog" aria-labelledby="starter-title">
+      <span class="section-index">NEW DISPLAY / START HERE</span><h2 id="starter-title">Choose your starting point</h2>
+      <p>Pick a layout to customize, or start with an empty page. Nothing is saved until you choose Save display.</p>
+      <div class="starter-options" role="group" aria-label="Starting layout">
+        <button id="starter-flight" type="button" aria-pressed="true"><strong>Flight deck</strong><span>Flight and ship systems</span></button>
+        <button id="starter-actor" type="button" aria-pressed="false"><strong>Life support</strong><span>Vitals and surroundings</span></button>
+        <button id="starter-empty" type="button" aria-pressed="false"><strong>Start empty</strong><span>Build your own</span></button>
+      </div>
+      <div class="starter-preview"><p id="starter-description"></p><p id="starter-contents"></p><p id="starter-readiness" role="status"></p><details id="starter-missing-details"><summary>Fields to review on the PC</summary><ul id="starter-missing"></ul></details></div>
+      <div class="toolbar-actions"><button id="create-starter" class="accent-button" type="button">Customize this layout</button><button id="cancel-starter" type="button">Cancel</button></div>
+    </dialog>
+    <dialog id="tile-dialog" class="tile-dialog" aria-labelledby="tile-title">
       <form id="tile-form">
-        <span class="section-index">INSTRUMENT SETTINGS</span><h2>Configure tile</h2>
+        <span class="section-index">INSTRUMENT SETTINGS</span><h2 id="tile-title">Configure tile</h2>
         <label id="tile-field-label" for="tile-field">TELEMETRY FIELD</label><select id="tile-field"></select>
         <label for="tile-label">LABEL</label><input id="tile-label" maxlength="80" required>
         <div class="form-columns">
           <label>DISPLAY TYPE<select id="tile-widget"><option value="value">Value</option><option value="status">Status indicator</option><option value="list">List</option><option value="action">Game control only</option></select></label>
           <label>SIZE<select id="tile-size"><option value="normal">Normal / 1 x 1</option><option value="wide">Wide / 2 x 1</option><option value="large">Large / 2 x 2</option></select></label>
+        </div>
+        <details class="advanced-settings"><summary>Value format and precision</summary><div class="form-columns">
           <label>DECIMAL PLACES<input id="tile-decimals" type="number" min="0" max="6" value="2" required></label>
           <label>VALUE FORMAT<select id="tile-format">
             <option value="auto">Automatic / field meaning</option>
@@ -122,7 +137,7 @@
             <option value="percent_max">Percentage / current divided by max</option>
           </select></label>
         </div>
-        <p id="format-note" class="library-note"></p>
+        <p id="format-note" class="library-note"></p></details>
         <label id="tile-action-label" for="tile-action">GAME CONTROL</label><select id="tile-action"></select>
         <label id="hold-label" for="tile-hold">HOLD DURATION (MS, OPTIONAL)</label><input id="tile-hold" type="number" min="1" max="5000" placeholder="Press once">
         <p id="action-note" class="library-note" hidden>A hold runs for the selected duration; releasing the screen does not cancel it. A command may still execute if its response is lost.</p>

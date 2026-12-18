@@ -187,6 +187,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
         return response(200, { status: "Ok", message: "" });
       }
       if (url.endsWith("/profiles")) {
+        if (options.method === "POST") {
+          const body = JSON.parse(options.body);
+          savedBodies.push(body);
+          remote = { ...body, id: "ship", revision: 1 };
+          return response(200, remote);
+        }
         const etag = '"' + (remote?.revision ?? "empty") + '"';
         const status = options.headers["If-None-Match"] === etag ? 304 : 200;
         summaryStatuses.push(status);
@@ -400,7 +406,7 @@ test("the editor combines existing tiles and adds a field without triggering con
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
   const actionCard = view.element("custom-cards").children[0];
-  const combine = actionCard.children.at(-1).children.find(button => button.textContent === "COMBINE");
+  const combine = actionCard.children.at(-1).children[1].children.find(button => button.textContent === "COMBINE");
   await combine.click();
   let group = view.element("custom-cards").children[0];
   assert.equal(group.dataset.widget, "combined");
@@ -772,7 +778,7 @@ test("system power preserves explicit shield formats", async () => {
     await view.element("edit-profile").click();
     presetCard(view, "System power").children[0].click();
     const editor = view.element("custom-cards").children[1];
-    const setup = editor.children[2].children[index].children.at(-1).children.find(button => button.textContent === "SETUP");
+    const setup = editor.children[2].children[index].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
     await setup.click();
     view.element("tile-format").value = "number";
     view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
@@ -806,7 +812,7 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   assert.equal(value.textContent, "Unknown");
   await view.element("edit-profile").click();
   const editorGroup = view.element("custom-cards").children[1];
-  const setup = editorGroup.children[2].children[0].children.at(-1).children.find(button => button.textContent === "SETUP");
+  const setup = editorGroup.children[2].children[0].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
   await setup.click();
   view.element("tile-format").value = "number";
   view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
@@ -920,19 +926,52 @@ for (const preference of [null, { profile: "ship", page: "flight" }]) {
     const polling = view.poll();
     await blocked.waiting;
     await view.element("new-profile").click();
+    view.element("starter-empty").click();
+    await view.element("create-starter").click();
     view.element("profile-name").value = "My new draft";
     view.element("profile-name").listeners.get("input")({ target: view.element("profile-name") });
     blocked.release();
     await polling;
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
-    assert.equal(view.element("page-title").textContent, "Page 1");
+    assert.equal(view.element("page-title").textContent, "My MFD");
     assert.equal(view.element("editor-toolbar").hidden, false);
     await view.poll();
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
   });
 }
+
+test("starter layouts show missing fields and create an unsaved, editable flight draft", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  view.element("new-profile").click();
+  assert.match(view.element("starter-contents").textContent, /Flight instruments.*System power/);
+  assert.match(view.element("starter-readiness").textContent, /not shared on the PC/);
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes("vehicle.state.flight.instruments.speed")));
+  assert.equal(view.savedBodies.length, 0);
+  await view.element("create-starter").click();
+  assert.equal(view.element("profile-name").value, "Flight deck");
+  assert.equal(view.element("custom-cards").children.length, 6);
+  assert.equal(view.savedBodies.length, 0);
+  assert.equal(view.actionRequests.length, 0);
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles.length, 6);
+  assert.equal(view.actionRequests.length, 0);
+});
+
+test("life support and empty starters create the selected layout without sharing fields", async () => {
+  for (const [choice, name, count] of [["actor", "Life support", 2], ["empty", "My MFD", 0]]) {
+    const view = await fixture({ preference: null, startEmpty: true });
+    view.element("new-profile").click();
+    view.element("starter-" + choice).click();
+    assert.equal(view.element("starter-" + choice).listeners.has("click"), true);
+    await view.element("create-starter").click();
+    assert.equal(view.element("profile-name").value, name);
+    assert.equal(view.element("custom-cards").children.length, count);
+    assert.equal(view.actionRequests.length, 0);
+    assert.equal(view.savedBodies.length, 0);
+  }
+});
 
 test("a profile response completing after reset does not restore a previous session", async () => {
   const view = await fixture({ preference: null, startEmpty: true });
