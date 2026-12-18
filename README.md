@@ -27,15 +27,15 @@ permitted by law. See the [disclaimer](docs/DISCLAIMER.md).
 
 ## Compatibility
 
-The application targets **PTU only**; LIVE is unsupported. The PTU installation
-checked on December 18, 2026 reported build `5.0.205.26720`. The reconstructed
-telemetry and action definitions were compared with the embedded descriptors,
-and authenticated telemetry and controls were exercised in one live session.
-This does not establish that every control had a visible effect. The definitions
-are not an official or stable SDK. Compatibility with other builds, game terms,
-or anti-cheat systems is not guaranteed. See [NOTICE](NOTICE) for provenance.
-For the recovered game-side schema, see the
-[PTU telemetry protocol reference](docs/GAME-TELEMETRY.md).
+The game interface definitions come from the official **SDK sc-5.0.4** for
+Star Citizen Alpha **5.0.0**. Runtime compatibility with that release has not
+yet been verified. A PTU installation checked on December 18, 2026 reported
+build `5.0.205.26720`; its descriptors matched the previously reconstructed
+definitions, and authenticated telemetry and controls were exercised in one
+session. This does not establish that every control had a visible effect.
+The API may change between game releases. See [NOTICE](NOTICE) and the
+[game telemetry protocol reference](docs/GAME-TELEMETRY.md) for provenance,
+licensing and compatibility limits.
 
 ## Design
 
