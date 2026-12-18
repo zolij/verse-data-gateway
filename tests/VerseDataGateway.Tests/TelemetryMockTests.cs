@@ -226,6 +226,45 @@ public sealed class TelemetryMockTests
     }
 
     [Fact]
+    public void ScanAndUnavailableEquipmentFollowSimulatedOperatorContext()
+    {
+        var state = new MockState();
+        TriggerGameActionResponse Trigger(string name, uint? holdMs = null)
+        {
+            var request = new TriggerGameActionRequest { ActionName = name };
+            if (holdMs.HasValue) request.HoldMs = holdMs.Value;
+            return state.Trigger(request);
+        }
+
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_scanning_trigger_scan", 500).Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_scan_mode").Status);
+        Assert.Equal(ActorOperatorMode.Scanning, state.Frame().Actor.State.OperatorMode);
+        foreach (var name in new[] { "v_dec_scan_focus_level", "v_inc_scan_focus_level", "v_scanning_trigger_scan" })
+        {
+            var response = Trigger(name);
+            Assert.Equal(TriggerGameActionStatus.Ok, response.Status);
+            Assert.Contains("not simulated", response.Message);
+        }
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_scanning_trigger_scan", 500).Status);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_mining_use_consumable1").Status);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("tractor_beam_vehicle_decrease_distance").Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_mining_mode").Status);
+        Assert.Equal(ActorOperatorMode.Mining, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_mining_use_consumable1").Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_salvage_mode").Status);
+        Assert.Equal(ActorOperatorMode.Salvage, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_salvage_focus_left").Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_flight_mode").Status);
+        Assert.Equal(ActorOperatorMode.Flight, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_scanning_trigger_scan").Status);
+
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_emergency_exit").Status);
+        Assert.Equal(ActorLocomotionState.OnFoot, state.Frame().Actor.State.Locomotion);
+        Assert.Null(state.Frame().Vehicle);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_set_scan_mode").Status);
+    }
+
+    [Fact]
     public void CompositeCardStatesCanBeExercisedIndependently()
     {
         var clock = new ManualTimeProvider();

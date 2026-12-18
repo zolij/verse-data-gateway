@@ -284,14 +284,21 @@ and whole-ship, weapon, thruster and shield power. Their state changes are
 visible in subsequent telemetry while seated. The mock simulates a two-second
 landing-gear transition and independently retains the SCM and NAV HUD states.
 Shield toggles turn both fields off when both are on, and otherwise turn both
-on. These are deliberately simplified simulations, not evidence that the game
+on. The flight, scan, mining and salvage mode controls set a synthetic operator
+mode. Scanning actions return `MAP_INACTIVE` outside scan mode; in scan mode
+they return `OK` with a message that scan results are not simulated. Mining and
+salvage actions return `MAP_INACTIVE` because the mock has no such equipment.
+The mock emergency-exit action sets the actor on foot and emits its synthetic
+seat-leave event; the live check did not establish game event delivery.
+These are deliberately simplified simulations, not evidence that the game
 behaves identically. Other listed
 actions return `FAILED` with a message that they are not simulated; they do
 not pretend to succeed. Unknown actions return `UNKNOWN_ACTION`, holds on
 non-holdable actions return `HOLD_NOT_ALLOWED`, and simulated vehicle actions
-on foot return `MAP_INACTIVE`. The five holdable actions in the catalogue are
-not otherwise simulated. The mock validates a supplied hold as 1–5000 ms,
-matching the gateway's limits rather than asserting game limits.
+on foot return `MAP_INACTIVE`. Apart from the scan response described above,
+holdable actions are not otherwise simulated. The mock validates a supplied
+hold as 1–5000 ms, matching the gateway's limits rather than asserting game
+limits.
 
 Use the gateway's normal local MFD field selection and pairing to exercise the
 full path, or connect the [terminal viewer](#developer-terminal-viewer) to

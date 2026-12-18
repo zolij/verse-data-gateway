@@ -15,6 +15,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     private bool shieldGenerators = true, shieldEmitters = true;
     private bool doorsOpen, doorsLocked;
     private bool gear, vtol, transformation;
+    private ActorOperatorMode operatorMode = ActorOperatorMode.Flight;
     private long? gearTransitionStarted;
     private ulong sequence;
     private VehicleMasterMode mode = VehicleMasterMode.Scm;
@@ -139,7 +140,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                         Locomotion = seated ? ActorLocomotionState.Seated : ActorLocomotionState.OnFoot,
                         CrewRole = seated ? ActorCrewRole.Pilot : ActorCrewRole.Unspecified,
                         SeatName = seated ? "Mock pilot seat" : "", UecBalance = 123456,
-                        OperatorMode = seated ? ActorOperatorMode.Flight : ActorOperatorMode.Inactive,
+                        OperatorMode = seated ? operatorMode : ActorOperatorMode.Inactive,
                         PlayerName = "Synthetic pilot", CrimeStat = 1,
                         Location = new()
                         {
@@ -259,6 +260,15 @@ public sealed class MockState(TimeProvider? timeProvider = null)
 
         lock (gate)
         {
+            if (action!.Category is "spaceship_mining" or "spaceship_salvage")
+                return Response(TriggerGameActionStatus.MapInactive, "The mock has no mining or salvage equipment.");
+            if (action.Category == "spaceship_scanning")
+            {
+                if (!seated || operatorMode != ActorOperatorMode.Scanning)
+                    return Response(TriggerGameActionStatus.MapInactive, "The mock scanning action map is inactive.");
+                return Response(TriggerGameActionStatus.Ok, "Mock scan action accepted; scan results are not simulated.");
+            }
+
             Action? apply = request.ActionName switch
             {
                 "v_lights" => () => lights = !lights,
@@ -298,6 +308,11 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                 "v_light_amplification_toggle" => () => lightAmplification = !lightAmplification,
                 "v_light_amplification_on" => () => lightAmplification = true,
                 "v_light_amplification_off" => () => lightAmplification = false,
+                "v_set_flight_mode" => () => operatorMode = ActorOperatorMode.Flight,
+                "v_set_scan_mode" => () => operatorMode = ActorOperatorMode.Scanning,
+                "v_set_mining_mode" => () => operatorMode = ActorOperatorMode.Mining,
+                "v_set_salvage_mode" => () => operatorMode = ActorOperatorMode.Salvage,
+                "v_emergency_exit" => () => SetSeated(false),
                 "v_power_toggle" => () => SetAllPower(!power),
                 "v_power_set_on" => () => SetAllPower(true),
                 "v_power_set_off" => () => SetAllPower(false),
