@@ -299,7 +299,7 @@ reports the problem. A failed library read falls back to live entries only.
 `fields` lists the gateway's corresponding fields. A mapped action is enabled
 when at least one of its corresponding fields is selected in MFD settings.
 Unmapped actions do not require a field. `mapping_verified` is
-`true` for the light on/off actions observed against live PTU `5.0.202.10025` telemetry,
+`true` for the light on/off actions observed against live PTU telemetry,
 `false` for name-based associations not live-verified, and `null` for
 unmapped actions. Other listed actions are available as standalone controls.
 The list and game-side allowlist can change independently of gateway profiles.
@@ -332,7 +332,8 @@ change game-side authorization.
 "hold_ms":500}`. Omit `hold_ms` for an ordinary press. If supplied, it must be
 an integer from 1 through 5000 and the game must list that action as holdable.
 The 5000 ms limit is a gateway safety limit, not a verified game maximum;
-a 500 ms radar ping was observed in the earlier PTU `5.0.202.10025` build.
+a 500 ms radar ping was observed in PTU `5.0.202.10025` and
+`5.0.205.26720`.
 The gateway re-reads the game catalogue and checks eligibility, active
 telemetry, approval, one concurrent request and a 250 ms minimum between
 dispatches. Writes require the exact Origin. Bodies are limited to 4096 bytes;

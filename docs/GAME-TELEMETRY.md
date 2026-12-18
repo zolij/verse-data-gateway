@@ -241,6 +241,18 @@ listen on the same address and port. The mock listens exclusively on
 the gateway: WSL/Linux loopback is not the Windows gateway's loopback. It is a
 developer tool, not bundled with the Windows installer.
 
+The mock accepts unauthenticated calls by default. To exercise the protected
+PTU path, set `VERSE_DATA_GATEWAY_GAME_PASSPHRASE` in the mock process
+environment before starting it, and enter the same value under **Settings >
+Game > Telemetry passphrase** in the gateway. The mock requires the Bearer
+header on all three RPCs and returns `UNAUTHENTICATED` for a missing, incorrect
+or duplicated authorization header. Restart it after changing the variable.
+The [terminal viewer](#developer-terminal-viewer) uses the same variable in
+its own process environment. An unset or empty variable disables mock
+authentication; the gateway can send a passphrase even in that mode.
+Environment variables can be visible to local processes or inherited by child
+processes, so use a separate test passphrase and clear it afterward.
+
 The mock starts with a seated synthetic pilot, a fictional ship and changing
 flight and actor values. It streams roughly every 52 ms, accepts multiple
 clients, and shares state across them. On foot, vehicle and weapon sections

@@ -1,10 +1,7 @@
-> [!CAUTION]
-> ### Currently unusable with Star Citizen
->
-> **The game-side telemetry service did not start in the last checked PTU
-> session.** The application cannot receive game telemetry or send controls
-> without that service. The reason is not established; the development mock
-> provides synthetic data only.
+> [!IMPORTANT]
+> The PTU telemetry service was available in the last checked session and
+> required a passphrase. Some controls could not be functionally verified
+> without a mining or salvage vehicle; see the [live test](docs/GAME-TELEMETRY.md#authenticated-live-check).
 
 <p align="center"><img src="src/VerseDataGateway.Windows/mfd/assets/app-icon.png" alt="Verse Data Gateway icon" width="160"></p>
 
@@ -31,13 +28,12 @@ permitted by law. See the [disclaimer](docs/DISCLAIMER.md).
 ## Compatibility
 
 The application targets **PTU only**; LIVE is unsupported. The PTU installation
-checked on November 30, 2026 reported build `5.0.202.46035` (changelist
-`13284307`; manifest dated November 25, 2026). The reconstructed telemetry
-and action definitions were checked against the descriptors embedded in that
-build, but its runtime service and action catalogue could not be verified.
-They are not an official or stable SDK. Compatibility with other builds,
-game terms, or anti-cheat systems is not guaranteed. See [NOTICE](NOTICE) for
-provenance.
+checked on December 18, 2026 reported build `5.0.205.26720`. The reconstructed
+telemetry and action definitions were compared with the embedded descriptors,
+and authenticated telemetry and controls were exercised in one live session.
+This does not establish that every control had a visible effect. The definitions
+are not an official or stable SDK. Compatibility with other builds, game terms,
+or anti-cheat systems is not guaranteed. See [NOTICE](NOTICE) for provenance.
 For the recovered game-side schema, see the
 [PTU telemetry protocol reference](docs/GAME-TELEMETRY.md).
 
@@ -55,9 +51,9 @@ For the recovered game-side schema, see the
 
 ## Windows quick start
 
-The PTU 5.0.205.26720 game log confirms that the local `GameTelemetryService`
-is configured at `127.0.0.1:29420`. This confirms service startup, not
-end-to-end telemetry or control compatibility.
+The PTU 5.0.205.26720 local `GameTelemetryService` was tested at
+`127.0.0.1:29420`. Results and limitations are in the
+[live test](docs/GAME-TELEMETRY.md#authenticated-live-check).
 
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
    install it for your Windows user, then launch it from the Start menu/tray.
@@ -103,6 +99,12 @@ end-to-end telemetry or control compatibility.
    the PTU requires authentication. It is protected for the current Windows
    account and used for both telemetry and game-control requests. Apply the
    settings.
+
+   In the tested PTU build, the game profile stored the value in the
+   `GameTelemetryPassphrase` attribute of
+   `PTU\USER\client\0\Profiles\default\attributes.xml`. Treat the value and
+   files containing it as secrets; do not share them. If the game changes it,
+   update the gateway setting too.
 4. Choose **Start collection** explicitly. Open the dashboard's browser URL on
    a phone or tablet on the same network. Create a pairing code and scan its QR
    code with the phone camera, or enter the one-use code in the browser. Scanning
@@ -350,11 +352,12 @@ dotnet publish src/VerseDataGateway.Windows -c Release -r win-x64 --self-contain
 The standalone mock replaces the game's local gRPC service with synthetic,
 interactive telemetry for development. It listens only on `127.0.0.1:29420`
 by default; run it on the same OS as the gateway and configure matching game
-ports. It cannot share a port with the game. It is not included in the
+ports. Optional passphrase protection can exercise authenticated requests.
+It cannot share a port with the game. It is not included in the
 installer and does not prove PTU compatibility. For commands, simulated
 controls and limitations, see [the mock guide](docs/GAME-TELEMETRY.md#developer-game-mock).
 
-The second command requires Docker and runs a temporary Nginx reverse proxy;
+The proxy-test command requires Docker and runs a temporary Nginx reverse proxy;
 the test removes its own container and temporary files. On unusual Docker/WSL
 networks, `TEST_PROXY_ORIGIN_HOST` can override the address the container uses to
 reach the test host. The default is `host.docker.internal`.
