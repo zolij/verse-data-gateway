@@ -147,6 +147,12 @@ public sealed class TelemetryMockTests
         Assert.Equal(TriggerGameActionStatus.Ok, off.Status);
         var noWeaponsPower = await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.Power.Weapons == false, deadline.Token);
         Assert.False(Assert.Single(noWeaponsPower.Weapons.Weapons).IsPowered);
+        var core = await client.TriggerGameActionAsync(new() { ActionName = "v_ifcs_core_off" }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, core.Status);
+        await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.Flight.Settings.IfcsCore.Active == false, deadline.Token);
+        var pips = await client.TriggerGameActionAsync(new() { ActionName = "v_weapon_pip_fade_on" }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, pips.Status);
+        await NextMatching(stream.ResponseStream, frame => frame.Weapons?.Settings.UseFadingPips == true, deadline.Token);
     }
 
     [Fact]
@@ -262,6 +268,51 @@ public sealed class TelemetryMockTests
         Assert.Equal(ActorLocomotionState.OnFoot, state.Frame().Actor.State.Locomotion);
         Assert.Null(state.Frame().Vehicle);
         Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_set_scan_mode").Status);
+    }
+
+    [Fact]
+    public void FlightAndWeaponControlsUpdateSyntheticTelemetry()
+    {
+        var state = new MockState();
+        var controls = new (string Off, string On, string Toggle, Func<TelemetryStreamResponse, bool> Value)[]
+        {
+            ("v_ifcs_gravity_compensation_off", "v_ifcs_gravity_compensation_on", "v_ifcs_gravity_compensation_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsGravityCompensation.Active),
+            ("v_ifcs_stability_off", "v_ifcs_stability_on", "v_ifcs_stability_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsStability.Active),
+            ("v_ifcs_core_off", "v_ifcs_core_on", "v_ifcs_core_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsCore.Active),
+            ("v_ifcs_wind_compensation_off", "v_ifcs_wind_compensation_on", "v_ifcs_wind_compensation_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsWindCompensation.Active),
+            ("v_ifcs_command_off", "v_ifcs_command_on", "v_ifcs_command_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsCommandBehaviour.Active),
+            ("v_weapon_gimbals_state_set_unlocked", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_toggle",
+                frame => frame.Weapons.Settings.GimbalsLocked),
+            ("v_weapon_pip_combination_type_set_combined_weapon_group", "v_weapon_pip_combination_type_set_single",
+                "v_weapon_pip_combination_type_toggle", frame => frame.Weapons.Settings.UseSinglePips),
+            ("v_weapon_pip_fade_off", "v_weapon_pip_fade_on", "v_weapon_pip_fade_toggle",
+                frame => frame.Weapons.Settings.UseFadingPips),
+            ("v_weapon_pip_prec_line_off", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_toggle",
+                frame => frame.Weapons.Settings.PrecisionLines),
+            ("v_weapon_pip_set_lead", "v_weapon_pip_set_lag", "v_weapon_pip_toggle_lead_lag",
+                frame => frame.Weapons.Settings.UseLagPips),
+            ("v_weapon_staggered_fire_off", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_toggle",
+                frame => frame.Weapons.Settings.StaggeredFire)
+        };
+        foreach (var control in controls)
+        {
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.Off }).Status);
+            Assert.False(control.Value(state.Frame()));
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.On }).Status);
+            Assert.True(control.Value(state.Frame()));
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.Toggle }).Status);
+            Assert.False(control.Value(state.Frame()));
+        }
+
+        state.SetSeated(false);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, state.Trigger(new() { ActionName = "v_ifcs_core_on" }).Status);
+        state.SetSeated(true);
+        Assert.False(state.Frame().Vehicle.State.Flight.Settings.IfcsCore.Active);
     }
 
     [Fact]

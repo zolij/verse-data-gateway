@@ -279,8 +279,10 @@ server running without interactive commands. Stop with Ctrl+C.
 
 The mock lists the 191 actions from the observed catalogue below. It models
 lights, gear, VTOL, transformation, doors and door locks, IFCS G-safe, ESP,
-proximity assist and coupling, master mode, advanced HUD, light amplification,
-and whole-ship, weapon, thruster and shield power. Their state changes are
+proximity assist, coupling, gravity and wind compensation, stability, core and
+command behavior, master mode, advanced HUD, light amplification, weapon
+gimbals, PIP settings and staggered fire, and whole-ship, weapon, thruster and
+shield power. Their state changes are
 visible in subsequent telemetry while seated. The mock simulates a two-second
 landing-gear transition and independently retains the SCM and NAV HUD states.
 Shield toggles turn both fields off when both are on, and otherwise turn both
