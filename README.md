@@ -170,7 +170,8 @@ Each template describes its purpose and shows how many fields are shared on the
 PC. Open **Fields and setup** to see the exact field paths, including any
 maximum fields needed for percentages. Templates do not enable fields; they can
 be added before setup, and unavailable components remain visible. Sharing a
-field does not guarantee that the game currently supplies it.
+field does not guarantee that the game currently supplies it. Use the library
+section links to jump directly to templates, shared fields or game controls.
 SDK-based Quantum travel, Thruster boost, Actor vitals, Fuel reserves, Vehicle
 condition, Flight instruments, Actor environment and Tracked contract templates
 are also available. Select each needed field in PC MFD settings; vitals shown
