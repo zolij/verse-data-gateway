@@ -46,11 +46,16 @@ service. Game-control calls also depend on
 On 2026-12-18, a read-only gRPC client using the configured passphrase received
 77 telemetry frames in four seconds. The first frame contained `header`,
 `vehicle`, `weapons`, `actor` and `game`. The updated gateway telemetry reader
-also connected and decoded a header using the configured passphrase. The MFD
-action client successfully read and validated a catalogue of 191 actions. No
-`TriggerGameAction` request was sent. These checks verify the stream and action
-catalogue for that PTU session; they do not establish that every action is
-enabled or verify the current executable's protobuf descriptors.
+also connected and decoded a header using the configured passphrase. A paired
+MFD client read and validated a catalogue of 191 actions; an unpaired request
+was rejected.
+
+With the vehicle lights initially off, the paired MFD sent `v_lights_on` and
+the game returned `OK`; telemetry then reported the lights on. The test sent
+`v_lights_off` to restore the initial state, received `OK`, and observed the
+lights off again in telemetry. No other live actions were sent during this
+check. These observations apply only to that PTU session; they do not establish
+that every action is enabled or verify the current executable's descriptors.
 
 ## Five-minute stream observation
 
