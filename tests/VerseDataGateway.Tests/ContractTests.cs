@@ -18,13 +18,24 @@ public sealed class ContractTests
     public void MissingPortsUseDefaultsAndSavedPortsRemainUnchanged()
     {
         var defaults = JsonSerializer.Deserialize<GatewayOptions>("""{}""", WireJson.Options)!;
-        Assert.Equal(29420, defaults.GamePort);
+        Assert.Equal(2942, defaults.GamePort);
         Assert.Equal(29421, defaults.MfdPort);
 
         var saved = JsonSerializer.Deserialize<GatewayOptions>(
-            """{"game_port":50051,"mfd_port":50052}""", WireJson.Options)!;
-        Assert.Equal(50051, saved.GamePort);
+            """{"game_port":29420,"mfd_port":50052}""", WireJson.Options)!;
+        Assert.Equal(29420, saved.GamePort);
         Assert.Equal(50052, saved.MfdPort);
+    }
+
+    [Fact]
+    public void GameTelemetryPassphraseCreatesBearerMetadataAndRejectsUnsafeValues()
+    {
+        Assert.Null(GameTelemetryAuthorization.CreateHeaders(""));
+        Assert.Equal("Bearer synthetic-game-passphrase",
+            Assert.Single(GameTelemetryAuthorization.CreateHeaders("synthetic-game-passphrase")!).Value);
+        Assert.Throws<ArgumentException>(() => GameTelemetryAuthorization.CreateHeaders("bad\nvalue"));
+        Assert.Throws<ArgumentException>(() =>
+            GameTelemetryAuthorization.CreateHeaders(new string('x', GameTelemetryAuthorization.MaxPassphraseLength + 1)));
     }
 
     [Fact]
@@ -122,11 +133,22 @@ public sealed class ContractTests
         {
             var store = new SettingsStore(path);
             const string key = "synthetic-secret-for-dpapi-test";
+            const string gamePassphrase = "synthetic-game-passphrase";
             var options = new GatewayOptions { Endpoint = "wss://example.org/custom", Fields = ["actor.state.locomotion"] };
-            store.Save(options, key);
+            store.Save(options, key, gamePassphrase);
             Assert.Equal(key, store.Load().Key);
+            Assert.Equal(gamePassphrase, store.Load().GamePassphrase);
             Assert.DoesNotContain(key, File.ReadAllText(Path.Combine(path, "settings.json")));
+            Assert.DoesNotContain(gamePassphrase, File.ReadAllText(Path.Combine(path, "settings.json")));
             Assert.DoesNotContain(key, Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(path, "api-key.bin"))));
+            Assert.DoesNotContain(gamePassphrase,
+                Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(path, "game-telemetry-passphrase.bin"))));
+            File.Delete(Path.Combine(path, "game-telemetry-passphrase.bin"));
+            Assert.Equal("", store.Load().GamePassphrase);
+            store.Save(options, key, gamePassphrase);
+            File.WriteAllBytes(Path.Combine(path, "game-telemetry-passphrase.bin"), [1, 2, 3]);
+            Assert.Throws<CryptographicException>(() => store.Load());
+            File.Delete(Path.Combine(path, "game-telemetry-passphrase.bin"));
             File.WriteAllBytes(Path.Combine(path, "api-key.bin"), [1, 2, 3]);
             Assert.Throws<CryptographicException>(() => store.Load());
             File.Delete(Path.Combine(path, "api-key.bin"));
@@ -138,6 +160,68 @@ public sealed class ContractTests
             if (Directory.Exists(path))
             {
                 foreach (var file in Directory.GetFiles(path)) File.Delete(file);
+                Directory.Delete(path);
+            }
+        }
+
+    }
+
+    [WindowsFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void FailedSettingsSaveRestoresBothCredentials()
+    {
+        static void AssertSaveFailure(Action save)
+        {
+            var error = Record.Exception(save);
+            Assert.NotNull(error);
+            Assert.IsNotType<SettingsStore.SettingsRollbackException>(error);
+            Assert.True(error is IOException or UnauthorizedAccessException, error.ToString());
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), "vdg-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(path);
+            var original = new GatewayOptions { GamePort = 29420 };
+            const string originalKey = "old-test-key";
+            const string originalPassphrase = "old-test-passphrase";
+            store.Save(original, originalKey, originalPassphrase);
+            var keyPath = Path.Combine(path, "api-key.bin");
+            var passphrasePath = Path.Combine(path, "game-telemetry-passphrase.bin");
+            var keyBytes = File.ReadAllBytes(keyPath);
+            var passphraseBytes = File.ReadAllBytes(passphrasePath);
+
+            using (new FileStream(Path.Combine(path, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                AssertSaveFailure(() => store.Save(original with { GamePort = 2942 }, "new-test-key", "new-test-passphrase"));
+            Assert.Equal(keyBytes, File.ReadAllBytes(keyPath));
+            Assert.Equal(passphraseBytes, File.ReadAllBytes(passphrasePath));
+            var restored = store.Load();
+            Assert.Equal(29420, restored.Options.GamePort);
+            Assert.Equal(originalKey, restored.Key);
+            Assert.Equal(originalPassphrase, restored.GamePassphrase);
+
+            using (new FileStream(passphrasePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                AssertSaveFailure(() => store.Save(original with { GamePort = 2942 }, "new-test-key", "new-test-passphrase"));
+            Assert.Equal(keyBytes, File.ReadAllBytes(keyPath));
+            Assert.Equal(passphraseBytes, File.ReadAllBytes(passphrasePath));
+            Assert.Equal(29420, store.Load().Options.GamePort);
+
+            var newPath = Path.Combine(path, "new");
+            Directory.CreateDirectory(Path.Combine(newPath, "settings.json"));
+            AssertSaveFailure(() => new SettingsStore(newPath).Save(new GatewayOptions(), "new-test-key", "new-test-passphrase"));
+            Assert.False(File.Exists(Path.Combine(newPath, "api-key.bin")));
+            Assert.False(File.Exists(Path.Combine(newPath, "game-telemetry-passphrase.bin")));
+            Directory.Delete(Path.Combine(newPath, "settings.json"));
+            Directory.Delete(newPath);
+        }
+        finally
+        {
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.GetFiles(path)) File.Delete(file);
+                var newPath = Path.Combine(path, "new");
+                if (Directory.Exists(Path.Combine(newPath, "settings.json"))) Directory.Delete(Path.Combine(newPath, "settings.json"));
+                if (Directory.Exists(newPath)) Directory.Delete(newPath);
                 Directory.Delete(path);
             }
         }

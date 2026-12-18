@@ -4,7 +4,7 @@ namespace VerseDataGateway.TelemetryMock;
 
 public static class MockConsole
 {
-    public const string Help = "Commands: seat, foot, shields <on|off|mixed>, event <spawn|dead|enter-seat|leave-seat|respawn|downed>, help";
+    public const string Help = "Commands: seat, foot, shields <on|off|mixed>, limiter <active|filtered>, event <spawn|dead|enter-seat|leave-seat|respawn|downed>, help";
 
     private static readonly IReadOnlyDictionary<string, GameEvent.Types.GameEventType> EventTypes =
         new Dictionary<string, GameEvent.Types.GameEventType>(StringComparer.OrdinalIgnoreCase)
@@ -41,6 +41,16 @@ public static class MockConsole
                 default: return "Invalid command. " + Help;
             }
             return $"Simulated shield power: {parts[1]}.";
+        }
+        if (parts.Length == 2 && parts[0].Equals("limiter", StringComparison.OrdinalIgnoreCase))
+        {
+            switch (parts[1].ToLowerInvariant())
+            {
+                case "active": state.SetLimiterFiltered(false); break;
+                case "filtered": state.SetLimiterFiltered(true); break;
+                default: return "Invalid command. " + Help;
+            }
+            return $"Mock speed-limiter actions: {parts[1]}.";
         }
         if (parts.Length == 2 && parts[0].Equals("event", StringComparison.OrdinalIgnoreCase) &&
             EventTypes.TryGetValue(parts[1], out var type))

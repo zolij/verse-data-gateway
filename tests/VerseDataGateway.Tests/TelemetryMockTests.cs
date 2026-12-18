@@ -13,6 +13,58 @@ namespace VerseDataGateway.Tests;
 public sealed class TelemetryMockTests
 {
     [Fact]
+    public void MockRejectsInvalidPassphraseAtStartup()
+    {
+        Assert.Throws<ArgumentException>(() => MockHost.Build(0, "invalid\nvalue"));
+        Assert.Throws<ArgumentException>(() => MockHost.Build(0, new string('x', 513)));
+    }
+
+    [Fact]
+    public async Task ConfiguredPassphraseProtectsEveryRpcAndSupportsGatewayClients()
+    {
+        const string passphrase = "mock-test-passphrase";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var app = MockHost.Build(0, passphrase);
+        await app.StartAsync(deadline.Token);
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var address = Assert.Single(addresses.Addresses);
+        using var channel = GrpcChannel.ForAddress(address);
+        var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
+
+        foreach (var headers in new Metadata?[]
+        {
+            null, new() { { "authorization", "Bearer incorrect" } },
+            new() { { "authorization", "Bearer " + passphrase }, { "authorization", "Bearer " + passphrase } }
+        })
+        {
+            using var stream = client.TelemetryStream(new(), headers, cancellationToken: deadline.Token);
+            var streamError = await Assert.ThrowsAsync<RpcException>(
+                async () => await stream.ResponseStream.MoveNext(deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, streamError.StatusCode);
+            var catalogError = await Assert.ThrowsAsync<RpcException>(
+                async () => await client.ListTriggerableActionsAsync(new(), headers, cancellationToken: deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, catalogError.StatusCode);
+            var triggerError = await Assert.ThrowsAsync<RpcException>(
+                async () => await client.TriggerGameActionAsync(new() { ActionName = "v_lights_on" },
+                    headers, cancellationToken: deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, triggerError.StatusCode);
+        }
+        Assert.False(app.Services.GetRequiredService<MockState>().Frame().Vehicle.State.LightsEnabled);
+
+        var valid = GameTelemetryAuthorization.CreateHeaders(passphrase);
+        using var authorized = client.TelemetryStream(new(), valid, cancellationToken: deadline.Token);
+        Assert.True(await authorized.ResponseStream.MoveNext(deadline.Token));
+        var snapshot = new MfdSnapshotStore(["vehicle.state.lights_enabled"]);
+        snapshot.StartStream();
+        snapshot.Ingest(authorized.ResponseStream.Current);
+        using var actions = new MfdActions(new Uri(address).Port, snapshot, passphrase);
+        Assert.Contains(await actions.ListAsync(deadline.Token), action => action.ActionName == "v_lights_on");
+        var result = await actions.TriggerAsync("v_lights_on", null, dispatch => { dispatch(); return true; }, deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, result.Status);
+        await NextMatching(authorized.ResponseStream, frame => frame.Vehicle?.State.LightsEnabled == true, deadline.Token);
+    }
+
+    [Fact]
     public async Task GameProtocolStreamsChangingStateAndValidatesActions()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -22,8 +74,11 @@ public sealed class TelemetryMockTests
         using var channel = GrpcChannel.ForAddress(Assert.Single(addresses.Addresses));
         var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
         var catalog = await client.ListTriggerableActionsAsync(new(), cancellationToken: deadline.Token);
-        Assert.Equal(112, catalog.Actions.Count);
-        Assert.Equal(112, catalog.Actions.Select(action => action.ActionName).Distinct().Count());
+        var catalogWithHeader = await client.ListTriggerableActionsAsync(new(),
+            GameTelemetryAuthorization.CreateHeaders("unused"), cancellationToken: deadline.Token);
+        Assert.Equal(catalog.Actions.Count, catalogWithHeader.Actions.Count);
+        Assert.Equal(191, catalog.Actions.Count);
+        Assert.Equal(191, catalog.Actions.Select(action => action.ActionName).Distinct().Count());
         var documentation = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GAME-TELEMETRY.md"), deadline.Token);
         var catalogSection = documentation.Split("## Observed action catalogue", StringSplitOptions.None)[1];
         var lines = catalogSection.Split("```text", StringSplitOptions.None)[1]
@@ -40,8 +95,11 @@ public sealed class TelemetryMockTests
         Assert.Equal(documented.Count, catalog.Actions.Count);
         foreach (var action in catalog.Actions)
             Assert.Equal(documented[action.ActionName], action.Category);
-        var ping = Assert.Single(catalog.Actions, action => action.Holdable);
-        Assert.Equal("v_invoke_ping", ping.ActionName);
+        Assert.Equal(new[]
+        {
+            "foip_viewownplayer", "v_ifcs_speed_limiter_down", "v_ifcs_speed_limiter_up",
+            "v_invoke_ping", "v_scanning_trigger_scan"
+        }, catalog.Actions.Where(action => action.Holdable).Select(action => action.ActionName).Order());
         Assert.Contains(catalog.Actions, action => action.ActionName == "v_lights_on" && action.Category == "lights_controller");
 
         using var stream = client.TelemetryStream(new(), cancellationToken: deadline.Token);
@@ -74,9 +132,9 @@ public sealed class TelemetryMockTests
         Assert.Equal(TriggerGameActionStatus.HoldNotAllowed, hold.Status);
         var invalidHold = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 0 }, cancellationToken: deadline.Token);
         Assert.Equal(TriggerGameActionStatus.Failed, invalidHold.Status);
-        var unsupported = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 10 }, cancellationToken: deadline.Token);
-        Assert.Equal(TriggerGameActionStatus.Failed, unsupported.Status);
-        Assert.Contains("not simulated", unsupported.Message);
+        var pingResponse = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 500 }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, pingResponse.Status);
+        Assert.Contains("not simulated", pingResponse.Message);
         var changed = await client.TriggerGameActionAsync(new() { ActionName = "v_lights_on" }, cancellationToken: deadline.Token);
         Assert.Equal(TriggerGameActionStatus.Ok, changed.Status);
         var lit = await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.LightsEnabled == true, deadline.Token);
@@ -89,6 +147,12 @@ public sealed class TelemetryMockTests
         Assert.Equal(TriggerGameActionStatus.Ok, off.Status);
         var noWeaponsPower = await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.Power.Weapons == false, deadline.Token);
         Assert.False(Assert.Single(noWeaponsPower.Weapons.Weapons).IsPowered);
+        var core = await client.TriggerGameActionAsync(new() { ActionName = "v_ifcs_core_off" }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, core.Status);
+        await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.Flight.Settings.IfcsCore.Active == false, deadline.Token);
+        var pips = await client.TriggerGameActionAsync(new() { ActionName = "v_weapon_pip_fade_on" }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, pips.Status);
+        await NextMatching(stream.ResponseStream, frame => frame.Weapons?.Settings.UseFadingPips == true, deadline.Token);
     }
 
     [Fact]
@@ -168,6 +232,129 @@ public sealed class TelemetryMockTests
     }
 
     [Fact]
+    public void ScanAndUnavailableEquipmentFollowSimulatedOperatorContext()
+    {
+        var state = new MockState();
+        TriggerGameActionResponse Trigger(string name, uint? holdMs = null)
+        {
+            var request = new TriggerGameActionRequest { ActionName = name };
+            if (holdMs.HasValue) request.HoldMs = holdMs.Value;
+            return state.Trigger(request);
+        }
+
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_scanning_trigger_scan", 500).Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_scan_mode").Status);
+        Assert.Equal(ActorOperatorMode.Scanning, state.Frame().Actor.State.OperatorMode);
+        foreach (var name in new[] { "v_dec_scan_focus_level", "v_inc_scan_focus_level", "v_scanning_trigger_scan" })
+        {
+            var response = Trigger(name);
+            Assert.Equal(TriggerGameActionStatus.Ok, response.Status);
+            Assert.Contains("not simulated", response.Message);
+        }
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_scanning_trigger_scan", 500).Status);
+        var catalog = ActionCatalog.List().Actions;
+        var mining = catalog.Where(action => action.Category == "spaceship_mining").ToArray();
+        var salvage = catalog.Where(action => action.Category == "spaceship_salvage").ToArray();
+        Assert.Equal(6, mining.Length);
+        Assert.Equal(16, salvage.Length);
+        foreach (var action in mining.Concat(salvage))
+            Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger(action.ActionName).Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_mining_mode").Status);
+        Assert.Equal(ActorOperatorMode.Mining, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_mining_use_consumable1").Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_salvage_mode").Status);
+        Assert.Equal(ActorOperatorMode.Salvage, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_salvage_focus_left").Status);
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_flight_mode").Status);
+        Assert.Equal(ActorOperatorMode.Flight, state.Frame().Actor.State.OperatorMode);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_scanning_trigger_scan").Status);
+
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_emergency_exit").Status);
+        Assert.Equal(ActorLocomotionState.OnFoot, state.Frame().Actor.State.Locomotion);
+        Assert.Null(state.Frame().Vehicle);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_set_scan_mode").Status);
+    }
+
+    [Fact]
+    public void FlightAndWeaponControlsUpdateSyntheticTelemetry()
+    {
+        var state = new MockState();
+        var controls = new (string Off, string On, string Toggle, Func<TelemetryStreamResponse, bool> Value)[]
+        {
+            ("v_ifcs_gravity_compensation_off", "v_ifcs_gravity_compensation_on", "v_ifcs_gravity_compensation_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsGravityCompensation.Active),
+            ("v_ifcs_stability_off", "v_ifcs_stability_on", "v_ifcs_stability_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsStability.Active),
+            ("v_ifcs_core_off", "v_ifcs_core_on", "v_ifcs_core_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsCore.Active),
+            ("v_ifcs_wind_compensation_off", "v_ifcs_wind_compensation_on", "v_ifcs_wind_compensation_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsWindCompensation.Active),
+            ("v_ifcs_command_off", "v_ifcs_command_on", "v_ifcs_command_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsCommandBehaviour.Active),
+            ("v_ifcs_speed_limiter_off", "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsSpeedLimiter.Active),
+            ("v_weapon_gimbals_state_set_unlocked", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_toggle",
+                frame => frame.Weapons.Settings.GimbalsLocked),
+            ("v_weapon_pip_combination_type_set_combined_weapon_group", "v_weapon_pip_combination_type_set_single",
+                "v_weapon_pip_combination_type_toggle", frame => frame.Weapons.Settings.UseSinglePips),
+            ("v_weapon_pip_fade_off", "v_weapon_pip_fade_on", "v_weapon_pip_fade_toggle",
+                frame => frame.Weapons.Settings.UseFadingPips),
+            ("v_weapon_pip_prec_line_off", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_toggle",
+                frame => frame.Weapons.Settings.PrecisionLines),
+            ("v_weapon_pip_set_lead", "v_weapon_pip_set_lag", "v_weapon_pip_toggle_lead_lag",
+                frame => frame.Weapons.Settings.UseLagPips),
+            ("v_weapon_staggered_fire_off", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_toggle",
+                frame => frame.Weapons.Settings.StaggeredFire)
+        };
+        foreach (var control in controls)
+        {
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.Off }).Status);
+            Assert.False(control.Value(state.Frame()));
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.On }).Status);
+            Assert.True(control.Value(state.Frame()));
+            Assert.Equal(TriggerGameActionStatus.Ok, state.Trigger(new() { ActionName = control.Toggle }).Status);
+            Assert.False(control.Value(state.Frame()));
+        }
+
+        state.SetSeated(false);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, state.Trigger(new() { ActionName = "v_ifcs_core_on" }).Status);
+        state.SetSeated(true);
+        Assert.False(state.Frame().Vehicle.State.Flight.Settings.IfcsCore.Active);
+    }
+
+    [Fact]
+    public void SpeedLimiterFilteringAndHoldResponsesCanBeExercised()
+    {
+        var state = new MockState();
+        TriggerGameActionResponse Trigger(string name, uint? holdMs = null)
+        {
+            var request = new TriggerGameActionRequest { ActionName = name };
+            if (holdMs.HasValue) request.HoldMs = holdMs.Value;
+            return state.Trigger(request);
+        }
+
+        Assert.Contains("filtered", MockConsole.Execute(state, "limiter filtered"));
+        foreach (var name in new[] { "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_off", "v_ifcs_speed_limiter_toggle",
+                     "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+            Assert.Equal(TriggerGameActionStatus.Filtered, Trigger(name).Status);
+        foreach (var name in new[] { "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+            Assert.Equal(TriggerGameActionStatus.Filtered, Trigger(name, 500).Status);
+        Assert.True(state.Frame().Vehicle.State.Flight.Settings.IfcsSpeedLimiter.Active);
+        Assert.Contains("active", MockConsole.Execute(state, "limiter active"));
+        foreach (var name in new[] { "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+        {
+            var response = Trigger(name, 500);
+            Assert.Equal(TriggerGameActionStatus.Ok, response.Status);
+            Assert.Contains("not simulated", response.Message);
+        }
+        Assert.Contains("Invalid", MockConsole.Execute(state, "limiter invalid"));
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_invoke_ping", 500).Status);
+        state.SetSeated(false);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_invoke_ping", 500).Status);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_ifcs_speed_limiter_down", 500).Status);
+    }
+
+    [Fact]
     public void CompositeCardStatesCanBeExercisedIndependently()
     {
         var clock = new ManualTimeProvider();
@@ -244,7 +431,8 @@ public sealed class TelemetryMockTests
     public async Task GatewayReaderConsumesMockStreamAndStops()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var app = MockHost.Build(0);
+        const string passphrase = "reader-test-passphrase";
+        await using var app = MockHost.Build(0, passphrase);
         await app.StartAsync(deadline.Token);
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
         var port = new Uri(Assert.Single(addresses.Addresses)).Port;
@@ -254,7 +442,7 @@ public sealed class TelemetryMockTests
             "vehicle.state.flight.settings.advanced_hud_enabled_nav", "vehicle.state.master_mode.mode"]);
         var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        var reader = new GameTelemetryReader(port);
+        var reader = new GameTelemetryReader(port, passphrase);
         var run = reader.RunAsync([], _ => { }, stop.Token, snapshot.Disconnected, snapshot.StartStream, (frame, payload) =>
         {
             snapshot.Ingest(frame, payload);

@@ -11,7 +11,7 @@ const source = ["presentation.js", "triggers.js", "workspace.js"]
 const enter = "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT";
 test("offline catalog matches the documented PTU snapshot", () => {
   const docs = fs.readFileSync(path.join(__dirname, "../../docs/GAME-TELEMETRY.md"), "utf8");
-  const source = fs.readFileSync(path.join(__dirname, "../../src/VerseDataGateway.Core/MfdActionLibrary.cs"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "../../src/VerseDataGateway.Core/GameActionCatalog.cs"), "utf8");
   const documented = docs.split("## Observed action catalogue (not part of the proto)")[1]
     .split("```text")[1].split("```")[0];
   const baseline = source.split('private const string Baseline = """')[1].split('"""')[0];
@@ -20,7 +20,7 @@ test("offline catalog matches the documented PTU snapshot", () => {
     const [group, names] = line.trim().split(": ");
     for (const name of names.split(" ")) actual.set(name, group);
   }
-  assert.equal(actual.size, 112);
+  assert.equal(actual.size, 191);
   for (const input of [documented.replace(/\r?\n/g, "\n"), documented.replace(/\r?\n/g, "\r\n")]) {
     const expected = new Map();
     let category;

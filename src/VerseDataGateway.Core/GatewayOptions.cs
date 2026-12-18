@@ -2,7 +2,8 @@ namespace VerseDataGateway.Core;
 
 public sealed record GatewayOptions
 {
-    public int GamePort { get; init; } = 29420;
+    public const int DefaultGamePort = 2942;
+    public int GamePort { get; init; } = DefaultGamePort;
     public string Endpoint { get; init; } = "";
     public int IntervalSeconds { get; init; } = 5;
     public HashSet<string> Fields { get; init; } = [];

@@ -75,9 +75,9 @@ does not support managed updates: install Setup to enable them.
 
 Use Windows **Settings > Apps > Installed apps > Verse Data Gateway >
 Uninstall**. Close the tray app first. Uninstall removes program files and
-shortcuts, but retains user settings, the encrypted API key, MFD profiles and
-approved device records. To remove those too, delete the
-`VerseDataGateway` folder under your own LocalAppData after exiting
+shortcuts, but retains user settings, the encrypted API key and game telemetry
+passphrase, MFD profiles and approved device records. To remove those too,
+delete the `VerseDataGateway` folder under your own LocalAppData after exiting
 the app. This also removes the local usage statistics ID. Browser-stored MFD
 tokens and identifiers are separate. Previously sent usage records remain on
 the service until their scheduled cleanup. No game telemetry archive needs to

@@ -4,7 +4,7 @@ using Sc.Game.Telemetry.V1;
 
 namespace VerseDataGateway.Core;
 
-internal sealed class MfdActions(int port, MfdSnapshotStore snapshot) : IDisposable
+internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gamePassphrase = "") : IDisposable
 {
     public const uint MaxHoldMilliseconds = 5000;
     private readonly GrpcChannel channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}",
@@ -86,6 +86,7 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot) : IDisposa
         {
             var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
             var response = await client.ListTriggerableActionsAsync(new(),
+                headers: GameTelemetryAuthorization.CreateHeaders(gamePassphrase),
                 deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken);
             if (response.Actions.Count > 512)
                 throw new InvalidDataException("The game returned too many actions.");
@@ -128,6 +129,7 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot) : IDisposa
             var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
             AsyncUnaryCall<TriggerGameActionResponse>? call = null;
             if (!dispatchIfAuthorized(() => call = client.TriggerGameActionAsync(request,
+                headers: GameTelemetryAuthorization.CreateHeaders(gamePassphrase),
                 deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken)))
                 throw new MfdActionForbiddenException();
             lastTrigger = now;

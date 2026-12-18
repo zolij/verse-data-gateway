@@ -13,8 +13,12 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     private bool seated = true, lights, gSafe = true, esp = true, proximity = true, coupled = true;
     private bool hudScm, hudNav, lightAmplification, power = true, weaponsPower = true, enginesPower = true;
     private bool shieldGenerators = true, shieldEmitters = true;
+    private bool gravityCompensation = true, stability = true, ifcsCore = true, windCompensation = true, commandBehaviour = true;
+    private bool speedLimiter = true, limiterFiltered;
+    private bool precisionLines = true, useLagPips = true, useSinglePips, useFadingPips, gimbalsLocked, staggeredFire;
     private bool doorsOpen, doorsLocked;
     private bool gear, vtol, transformation;
+    private ActorOperatorMode operatorMode = ActorOperatorMode.Flight;
     private long? gearTransitionStarted;
     private ulong sequence;
     private VehicleMasterMode mode = VehicleMasterMode.Scm;
@@ -43,6 +47,11 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     public void SetShields(bool generators, bool emitters)
     {
         lock (gate) { shieldGenerators = generators; shieldEmitters = emitters; }
+    }
+
+    public void SetLimiterFiltered(bool filtered)
+    {
+        lock (gate) limiterFiltered = filtered;
     }
 
     public void Emit(GameEvent.Types.GameEventType type)
@@ -139,7 +148,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                         Locomotion = seated ? ActorLocomotionState.Seated : ActorLocomotionState.OnFoot,
                         CrewRole = seated ? ActorCrewRole.Pilot : ActorCrewRole.Unspecified,
                         SeatName = seated ? "Mock pilot seat" : "", UecBalance = 123456,
-                        OperatorMode = seated ? ActorOperatorMode.Flight : ActorOperatorMode.Inactive,
+                        OperatorMode = seated ? operatorMode : ActorOperatorMode.Inactive,
                         PlayerName = "Synthetic pilot", CrimeStat = 1,
                         Location = new()
                         {
@@ -181,11 +190,11 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                         {
                             IfcsGSafe = Available(gSafe), IfcsEsp = Available(esp), IfcsProximityAssist = Available(proximity),
                             IfcsCoupled = Available(coupled), AdvancedHudEnabledScm = hudScm, AdvancedHudEnabledNav = hudNav,
-                            FlightLightAmplification = lightAmplification, IfcsGravityCompensation = Available(true),
-                            IfcsCruiseMode = Available(false), IfcsSpeedLimiter = Available(true),
-                            IfcsProximityAssistLanding = Available(true), IfcsStability = Available(true),
-                            IfcsCore = Available(true), IfcsWindCompensation = Available(true),
-                            IfcsCommandBehaviour = Available(true), AdvancedHudLabels = true, CoursePrediction = true
+                            FlightLightAmplification = lightAmplification, IfcsGravityCompensation = Available(gravityCompensation),
+                            IfcsCruiseMode = Available(false), IfcsSpeedLimiter = Available(speedLimiter),
+                            IfcsProximityAssistLanding = Available(true), IfcsStability = Available(stability),
+                            IfcsCore = Available(ifcsCore), IfcsWindCompensation = Available(windCompensation),
+                            IfcsCommandBehaviour = Available(commandBehaviour), AdvancedHudLabels = true, CoursePrediction = true
                         },
                         Instruments = new()
                         {
@@ -228,7 +237,11 @@ public sealed class MockState(TimeProvider? timeProvider = null)
             };
             result.Weapons = new()
             {
-                Settings = new() { PrecisionLines = true, UseLagPips = true },
+                Settings = new()
+                {
+                    PrecisionLines = precisionLines, UseLagPips = useLagPips, UseSinglePips = useSinglePips,
+                    UseFadingPips = useFadingPips, GimbalsLocked = gimbalsLocked, StaggeredFire = staggeredFire
+                },
                 PresetIndex = 1, PresetName = "Synthetic preset",
                 Weapons = { new WeaponState { Name = "Synthetic weapon", IsPowered = weaponsPower,
                     ReadyToFire = weaponsPower, ContainedInPreset = true } },
@@ -259,6 +272,28 @@ public sealed class MockState(TimeProvider? timeProvider = null)
 
         lock (gate)
         {
+            if (action!.Category is "spaceship_mining" or "spaceship_salvage")
+                return Response(TriggerGameActionStatus.MapInactive, "The mock has no mining or salvage equipment.");
+            if (action.Category == "spaceship_scanning")
+            {
+                if (!seated || operatorMode != ActorOperatorMode.Scanning)
+                    return Response(TriggerGameActionStatus.MapInactive, "The mock scanning action map is inactive.");
+                return Response(TriggerGameActionStatus.Ok, "Mock scan action accepted; scan results are not simulated.");
+            }
+            if (request.ActionName.StartsWith("v_ifcs_speed_limiter_", StringComparison.Ordinal))
+            {
+                if (!seated)
+                    return Response(TriggerGameActionStatus.MapInactive, "The mock vehicle action map is inactive on foot.");
+                if (limiterFiltered)
+                    return Response(TriggerGameActionStatus.Filtered, "Mock speed-limiter controls are filtered.");
+                if (request.ActionName is "v_ifcs_speed_limiter_up" or "v_ifcs_speed_limiter_down")
+                    return Response(TriggerGameActionStatus.Ok, "Mock limiter adjustment accepted; the numeric limit is not simulated.");
+            }
+            if (request.ActionName == "v_invoke_ping")
+                return seated
+                    ? Response(TriggerGameActionStatus.Ok, "Mock ping accepted; radar results are not simulated.")
+                    : Response(TriggerGameActionStatus.MapInactive, "The mock vehicle action map is inactive on foot.");
+
             Action? apply = request.ActionName switch
             {
                 "v_lights" => () => lights = !lights,
@@ -289,6 +324,24 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                 "v_ifcs_vector_decoupling_toggle" => () => coupled = !coupled,
                 "v_ifcs_vector_decoupling_on" => () => coupled = false,
                 "v_ifcs_vector_decoupling_off" => () => coupled = true,
+                "v_ifcs_gravity_compensation_off" => () => gravityCompensation = false,
+                "v_ifcs_gravity_compensation_on" => () => gravityCompensation = true,
+                "v_ifcs_gravity_compensation_toggle" => () => gravityCompensation = !gravityCompensation,
+                "v_ifcs_stability_off" => () => stability = false,
+                "v_ifcs_stability_on" => () => stability = true,
+                "v_ifcs_stability_toggle" => () => stability = !stability,
+                "v_ifcs_core_off" => () => ifcsCore = false,
+                "v_ifcs_core_on" => () => ifcsCore = true,
+                "v_ifcs_core_toggle" => () => ifcsCore = !ifcsCore,
+                "v_ifcs_wind_compensation_off" => () => windCompensation = false,
+                "v_ifcs_wind_compensation_on" => () => windCompensation = true,
+                "v_ifcs_wind_compensation_toggle" => () => windCompensation = !windCompensation,
+                "v_ifcs_command_off" => () => commandBehaviour = false,
+                "v_ifcs_command_on" => () => commandBehaviour = true,
+                "v_ifcs_command_toggle" => () => commandBehaviour = !commandBehaviour,
+                "v_ifcs_speed_limiter_off" => () => speedLimiter = false,
+                "v_ifcs_speed_limiter_on" => () => speedLimiter = true,
+                "v_ifcs_speed_limiter_toggle" => () => speedLimiter = !speedLimiter,
                 "v_master_mode_cycle" => () => mode = mode == VehicleMasterMode.Scm ? VehicleMasterMode.Navigation : VehicleMasterMode.Scm,
                 "v_master_mode_set_nav" => () => mode = VehicleMasterMode.Navigation,
                 "v_master_mode_set_scm" => () => mode = VehicleMasterMode.Scm,
@@ -298,6 +351,29 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                 "v_light_amplification_toggle" => () => lightAmplification = !lightAmplification,
                 "v_light_amplification_on" => () => lightAmplification = true,
                 "v_light_amplification_off" => () => lightAmplification = false,
+                "v_set_flight_mode" => () => operatorMode = ActorOperatorMode.Flight,
+                "v_set_scan_mode" => () => operatorMode = ActorOperatorMode.Scanning,
+                "v_set_mining_mode" => () => operatorMode = ActorOperatorMode.Mining,
+                "v_set_salvage_mode" => () => operatorMode = ActorOperatorMode.Salvage,
+                "v_emergency_exit" => () => SetSeated(false),
+                "v_weapon_gimbals_state_set_locked" => () => gimbalsLocked = true,
+                "v_weapon_gimbals_state_set_unlocked" => () => gimbalsLocked = false,
+                "v_weapon_gimbals_state_toggle" => () => gimbalsLocked = !gimbalsLocked,
+                "v_weapon_pip_combination_type_set_single" => () => useSinglePips = true,
+                "v_weapon_pip_combination_type_set_combined_weapon_group" => () => useSinglePips = false,
+                "v_weapon_pip_combination_type_toggle" => () => useSinglePips = !useSinglePips,
+                "v_weapon_pip_fade_on" => () => useFadingPips = true,
+                "v_weapon_pip_fade_off" => () => useFadingPips = false,
+                "v_weapon_pip_fade_toggle" => () => useFadingPips = !useFadingPips,
+                "v_weapon_pip_prec_line_on" => () => precisionLines = true,
+                "v_weapon_pip_prec_line_off" => () => precisionLines = false,
+                "v_weapon_pip_prec_line_toggle" => () => precisionLines = !precisionLines,
+                "v_weapon_pip_set_lag" => () => useLagPips = true,
+                "v_weapon_pip_set_lead" => () => useLagPips = false,
+                "v_weapon_pip_toggle_lead_lag" => () => useLagPips = !useLagPips,
+                "v_weapon_staggered_fire_on" => () => staggeredFire = true,
+                "v_weapon_staggered_fire_off" => () => staggeredFire = false,
+                "v_weapon_staggered_fire_toggle" => () => staggeredFire = !staggeredFire,
                 "v_power_toggle" => () => SetAllPower(!power),
                 "v_power_set_on" => () => SetAllPower(true),
                 "v_power_set_off" => () => SetAllPower(false),

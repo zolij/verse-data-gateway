@@ -5,7 +5,7 @@ using Sc.Game.Telemetry.V1;
 
 namespace VerseDataGateway.Core;
 
-public sealed class GameTelemetryReader(int port)
+public sealed class GameTelemetryReader(int port, string gamePassphrase = "")
 {
     private sealed record ReceivedFrame(TelemetryStreamResponse Message, byte[] Payload);
 
@@ -38,7 +38,8 @@ public sealed class GameTelemetryReader(int port)
                 using var channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}",
                     new GrpcChannelOptions { MaxReceiveMessageSize = 1024 * 1024 });
                 using var call = channel.CreateCallInvoker().AsyncServerStreamingCall(StreamMethod, null,
-                    new CallOptions(cancellationToken: cancellationToken), new TelemetryStreamRequest());
+                    new CallOptions(GameTelemetryAuthorization.CreateHeaders(gamePassphrase),
+                        cancellationToken: cancellationToken), new TelemetryStreamRequest());
                 streamStarted?.Invoke();
                 foreach (var sink in sinks)
                     if (sink.Target is TelemetryAggregator target) target.StartStream();
@@ -56,7 +57,9 @@ public sealed class GameTelemetryReader(int port)
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
             catch (RpcException ex)
             {
-                status($"Game unavailable ({ex.StatusCode}); reconnecting");
+                status(ex.StatusCode == StatusCode.Unauthenticated
+                    ? "Game authentication failed; check the telemetry passphrase"
+                    : $"Game unavailable ({ex.StatusCode}); reconnecting");
             }
             disconnected?.Invoke();
             await Task.Delay(TimeSpan.FromSeconds(delay + Random.Shared.NextDouble()), cancellationToken);

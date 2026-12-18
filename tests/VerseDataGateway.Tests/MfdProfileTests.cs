@@ -24,15 +24,17 @@ public sealed class MfdProfileTests : IDisposable
         var snapshot = new MfdSnapshotStore([]);
         var library = new MfdActionLibrary(root);
         var baseline = library.List(snapshot);
-        Assert.Equal(112, baseline.Count);
+        Assert.Equal(191, baseline.Count);
         Assert.True(baseline.Single(action => action.ActionName == "v_invoke_ping").Holdable);
+        Assert.True(baseline.Single(action => action.ActionName == "v_scanning_trigger_scan").Holdable);
+        Assert.Equal("seat_general", baseline.Single(action => action.ActionName == "v_open_all_doors").Category);
         Assert.False(baseline.Single(action => action.ActionName == "v_lights_on").Enabled);
         library.Remember([MfdActions.Describe("future_control", "future_category", true, snapshot)]);
         var reopened = new MfdActionLibrary(root).List(snapshot);
-        Assert.Equal(113, reopened.Count);
+        Assert.Equal(192, reopened.Count);
         Assert.True(reopened.Single(action => action.ActionName == "future_control").Holdable);
         library.Remember([]);
-        Assert.Equal(113, new MfdActionLibrary(root).List(snapshot).Count);
+        Assert.Equal(192, new MfdActionLibrary(root).List(snapshot).Count);
     }
 
     [Fact]

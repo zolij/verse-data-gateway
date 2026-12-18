@@ -367,7 +367,7 @@ public sealed class MfdTests
         public MfdSnapshotStore Store { get; }
         public string ProfileRoot => profileRoot;
 
-        private MfdTestServer(IEnumerable<string> fields, int? gamePort)
+        private MfdTestServer(IEnumerable<string> fields, int? gamePort, string gamePassphrase)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -375,13 +375,15 @@ public sealed class MfdTests
             listener.Stop();
             Store = new(fields);
             Server = new(IPAddress.Loopback, Port, Store, Path.GetTempPath(),
-                new MfdProfileStore(profileRoot), new MfdDeviceStore(profileRoot), gamePort, new MfdActionLibrary(profileRoot));
+                new MfdProfileStore(profileRoot), new MfdDeviceStore(profileRoot), gamePort,
+                new MfdActionLibrary(profileRoot), gamePassphrase);
             http.DefaultRequestHeaders.Add("Origin", Origin);
         }
 
-        public static async Task<MfdTestServer> Start(IEnumerable<string>? fields = null, int? gamePort = null)
+        public static async Task<MfdTestServer> Start(IEnumerable<string>? fields = null, int? gamePort = null,
+            string gamePassphrase = "")
         {
-            var test = new MfdTestServer(fields ?? [], gamePort);
+            var test = new MfdTestServer(fields ?? [], gamePort, gamePassphrase);
             await test.Server.StartAsync(test.Token);
             return test;
         }
@@ -490,6 +492,38 @@ public sealed class MfdTests
         }
     }
 
+    [Fact]
+    public async Task GamePassphraseIsSentForActionCatalogAndTrigger()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        var gameState = new ActionGameState();
+        builder.Services.AddSingleton(gameState);
+        await using var game = builder.Build();
+        game.MapGrpcService<ActionGame>();
+        await game.StartAsync();
+        var addresses = game.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var gamePort = new Uri(Assert.Single(addresses.Addresses)).Port;
+        const string passphrase = "synthetic-game-passphrase";
+        await using var test = await MfdTestServer.Start(["vehicle.state.lights_enabled"], gamePort, passphrase);
+        test.Store.StartStream();
+        using var http = new HttpClient { BaseAddress = new Uri(test.Origin) };
+        http.DefaultRequestHeaders.Add("Origin", test.Origin);
+        http.DefaultRequestHeaders.Authorization = new("Bearer", await test.Pair());
+
+        using var catalog = await http.GetAsync("/api/mfd/actions", test.Token);
+        catalog.EnsureSuccessStatusCode();
+        Assert.Equal("Bearer " + passphrase, gameState.CatalogAuthorization);
+
+        using var trigger = await http.PostAsJsonAsync("/api/mfd/actions/trigger",
+            new { action_name = "v_lights_on" }, test.Token);
+        trigger.EnsureSuccessStatusCode();
+        Assert.Equal("Bearer " + passphrase, gameState.TriggerAuthorization);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -592,6 +626,8 @@ public sealed class MfdTests
         public TaskCompletionSource? CatalogEntered { get; set; }
         public TaskCompletionSource? CatalogRelease { get; set; }
         public int CatalogCalls;
+        public string? CatalogAuthorization { get; set; }
+        public string? TriggerAuthorization { get; set; }
     }
 
     [Fact]
@@ -674,7 +710,7 @@ public sealed class MfdTests
         using var response = await http.GetAsync("/api/mfd/action-library", test.Token);
         response.EnsureSuccessStatusCode();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(test.Token));
-        Assert.Equal(112, body.RootElement.GetArrayLength());
+        Assert.Equal(191, body.RootElement.GetArrayLength());
         using var live = await http.GetAsync("/api/mfd/actions", test.Token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, live.StatusCode);
     }
@@ -726,6 +762,8 @@ public sealed class MfdTests
             ListTriggerableActionsRequest request, ServerCallContext context)
         {
             Interlocked.Increment(ref state.CatalogCalls);
+            state.CatalogAuthorization = context.RequestHeaders
+                .FirstOrDefault(header => header.Key == "authorization")?.Value;
             var release = state.CatalogRelease;
             state.CatalogEntered?.TrySetResult();
             if (release is not null) await release.Task.WaitAsync(context.CancellationToken);
@@ -744,6 +782,8 @@ public sealed class MfdTests
         public override Task<TriggerGameActionResponse> TriggerGameAction(
             TriggerGameActionRequest request, ServerCallContext context)
         {
+            state.TriggerAuthorization = context.RequestHeaders
+                .FirstOrDefault(header => header.Key == "authorization")?.Value;
             state.Requests.Enqueue(request.Clone());
             return Task.FromResult(new TriggerGameActionResponse
             {

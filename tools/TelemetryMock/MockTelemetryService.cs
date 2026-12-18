@@ -3,11 +3,23 @@ using Sc.Game.Telemetry.V1;
 
 namespace VerseDataGateway.TelemetryMock;
 
-public sealed class MockTelemetryService(MockState state) : GameTelemetryService.GameTelemetryServiceBase
+internal sealed class MockAuthorization(string passphrase)
+{
+    public void Check(ServerCallContext context)
+    {
+        if (passphrase.Length == 0) return;
+        var headers = context.RequestHeaders.Where(entry => entry.Key == "authorization").Take(2).ToArray();
+        if (headers.Length != 1 || !string.Equals(headers[0].Value, "Bearer " + passphrase, StringComparison.Ordinal))
+            throw new RpcException(new Status(StatusCode.Unauthenticated, "Mock telemetry authentication failed."));
+    }
+}
+
+internal sealed class MockTelemetryService(MockState state, MockAuthorization authorization) : GameTelemetryService.GameTelemetryServiceBase
 {
     public override async Task TelemetryStream(TelemetryStreamRequest request,
         IServerStreamWriter<TelemetryStreamResponse> responseStream, ServerCallContext context)
     {
+        authorization.Check(context);
         using var subscription = state.Subscribe();
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(52));
         try
@@ -24,9 +36,16 @@ public sealed class MockTelemetryService(MockState state) : GameTelemetryService
     }
 
     public override Task<ListTriggerableActionsResponse> ListTriggerableActions(
-        ListTriggerableActionsRequest request, ServerCallContext context) => Task.FromResult(ActionCatalog.List());
+        ListTriggerableActionsRequest request, ServerCallContext context)
+    {
+        authorization.Check(context);
+        return Task.FromResult(ActionCatalog.List());
+    }
 
     public override Task<TriggerGameActionResponse> TriggerGameAction(
-        TriggerGameActionRequest request, ServerCallContext context) =>
-        Task.FromResult(state.Trigger(request));
+        TriggerGameActionRequest request, ServerCallContext context)
+    {
+        authorization.Check(context);
+        return Task.FromResult(state.Trigger(request));
+    }
 }

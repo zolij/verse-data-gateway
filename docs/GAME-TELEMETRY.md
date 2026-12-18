@@ -8,9 +8,9 @@ from descriptors embedded in the game executable, not official source files
 or an SDK. They are the field-by-field reference for this
 project; this document is a navigable summary, not an independent schema.
 
-The installed PTU manifest reports `5.0.202.46035` (changelist `13284307`,
-build date 2026-11-25). On 2026-11-30 both repository definitions were checked
-against the corresponding descriptors embedded in that build's
+An earlier descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
+`13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions
+were checked against the corresponding descriptors embedded in that build's
 `Bin64/StarCitizen.exe`. Package, syntax, imports, message and nested enum
 definitions, field names, numbers, types, labels and explicit presence,
 reserved ranges and names, enum values, and service method input/output and
@@ -25,14 +25,59 @@ fuel and altitude now have explicit scalar presence. The service methods and
 action messages are unchanged. The descriptors do not specify which data is
 actually emitted or which actions are available.
 
-The latest local game log from 2026-11-26 reports that no Star Engine services
-started and no gRPC services were configured, despite the telemetry setting
-being read. The local telemetry service and action catalogue therefore were not
-validated against this build. The cause is unknown. All live observations
-below refer to the earlier `5.0.202.10025` build, not the current schema.
-The PTU archive also contains telemetry configuration files and a default
-action-map entry, but their names and static contents do not establish the
-gRPC action catalogue or the availability of this service.
+The PTU `5.0.205.26720` manifest and local game log were checked on 2026-12-18.
+The log records `sc.game.telemetry.v1.GameTelemetryService` registered at the
+custom port `127.0.0.1:29420` with one gRPC service configured. It also reports a
+game-telemetry passphrase being generated and the local services server being
+used. This confirms the game-side service is configured, unlike the earlier
+2026-11-26 log. On 2026-12-18, the embedded descriptors in that build's
+`Bin64/StarCitizen.exe` were compared with the repository descriptors.
+Packages, syntax, dependencies, message and enum names, field names, numbers,
+types, labels, presence and oneofs, reserved ranges and names, enum values,
+and service methods and streaming flags matched. The descriptors are not
+byte-for-byte identical: declaration order and method-option presence differ.
+This comparison does not establish runtime semantics or compatibility with
+other builds.
+
+On 2026-12-18, calls to both `TelemetryStream` and `ListTriggerableActions`
+without authorization returned gRPC `UNAUTHENTICATED`. The service requires
+`authorization: Bearer <passphrase>`. The gateway protects the configured
+passphrase for the current Windows user and sends it only to the local game
+service. Game-control calls also depend on
+`server.game.telemetry.trigger.actions.enabled`.
+
+## Authenticated live check
+
+On 2026-12-18, a read-only gRPC client using the configured passphrase received
+77 telemetry frames in four seconds. The first frame contained `header`,
+`vehicle`, `weapons`, `actor` and `game`. The updated gateway telemetry reader
+also connected and decoded a header using the configured passphrase. A paired
+MFD client read and validated a catalogue of 191 actions; an unpaired request
+was rejected.
+
+With the vehicle lights initially off, the paired MFD sent `v_lights_on` and
+the game returned `OK`; telemetry then reported the lights on. The test sent
+`v_lights_off` to restore the initial state, received `OK`, and observed the
+lights off again in telemetry.
+
+A subsequent paired-MFD test attempted all 190 advertised actions other than
+`v_self_destruct`. It included pilot-seat and on-foot contexts, scanning mode,
+SCM flight and 500 ms holds for each of the five holdable actions. Across 401
+requests, including retries in different contexts, all MFD responses had HTTP
+status 200. At least one game response was `OK` for 168 distinct actions; the
+other 22 returned `MAP_INACTIVE`: six mining and 16 salvage actions. An
+appropriately equipped mining or salvage vehicle was not available for
+follow-up. Five speed-limiter actions initially returned `FILTERED`, then
+returned `OK` in flight. All five holdable actions returned `OK` for a 500 ms
+hold in at least one context.
+
+Telemetry changed for mapped fields after 24 distinct actions. The emergency
+exit returned `OK` and the actor was subsequently observed on foot. Ejection
+also returned `OK`, but a later observation still showed the actor seated as
+pilot, so its physical effect was not confirmed. These are observations from
+one session: game responses do not prove that every action had a visible
+effect, and telemetry changes can be time-correlated rather than caused by an
+action. `v_self_destruct` was not sent.
 
 ## Five-minute stream observation
 
@@ -152,18 +197,19 @@ For local development, run the separate terminal tool from the repository root:
 
 ```sh
 dotnet run --project tools/TelemetryDebug
-dotnet run --project tools/TelemetryDebug -- 29420
-dotnet run --project tools/TelemetryDebug -- 29420 vehicle
+dotnet run --project tools/TelemetryDebug -- 2942
+dotnet run --project tools/TelemetryDebug -- 2942 vehicle
 ```
 
-The optional arguments are the game gRPC port (default `29420`) and a section
+The optional arguments are the game gRPC port (default `2942`) and a section
 filter: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`,
 `turret` or `game`.
-The tool
-connects directly to `127.0.0.1`, independently of the gateway and its MFD
-field selection. It requires the .NET SDK and the game's telemetry service to
-be enabled; see [setup](../README.md#windows-quick-start). Stop with Ctrl+C.
-It is a development tool, not bundled in the application.
+When authentication is required, set `VERSE_DATA_GATEWAY_GAME_PASSPHRASE` in
+the tool's environment; the passphrase is deliberately not accepted as a
+command-line argument. The tool connects directly to `127.0.0.1`, independently
+of the gateway and its MFD field selection. It requires the .NET SDK and the
+game's telemetry service to be enabled; see [setup](../README.md#windows-quick-start).
+Stop with Ctrl+C. It is a development tool, not bundled in the application.
 
 The display refreshes once per second and retains the most recent message for
 each section, with its receive age. A newer section replaces the entire previous
@@ -187,13 +233,25 @@ dotnet run --project tools/TelemetryMock
 dotnet run --project tools/TelemetryMock -- 29422
 ```
 
-The optional argument is the port (`1024`–`65535`, default `29420`). Configure
+The optional argument is the port (`1024`–`65535`, default `2942`). Configure
 the gateway's **Game** port to match and explicitly start collection as usual.
 Keep the game service stopped or use a different port: only one process can
 listen on the same address and port. The mock listens exclusively on
 `127.0.0.1` using unencrypted HTTP/2. Run it on the same operating system as
 the gateway: WSL/Linux loopback is not the Windows gateway's loopback. It is a
 developer tool, not bundled with the Windows installer.
+
+The mock accepts unauthenticated calls by default. To exercise the protected
+PTU path, set `VERSE_DATA_GATEWAY_GAME_PASSPHRASE` in the mock process
+environment before starting it, and enter the same value under **Settings >
+Game > Telemetry passphrase** in the gateway. The mock requires the Bearer
+header on all three RPCs and returns `UNAUTHENTICATED` for a missing, incorrect
+or duplicated authorization header. Restart it after changing the variable.
+The [terminal viewer](#developer-terminal-viewer) uses the same variable in
+its own process environment. An unset or empty variable disables mock
+authentication; the gateway can send a passphrase even in that mode.
+Environment variables can be visible to local processes or inherited by child
+processes, so use a separate test passphrase and clear it afterward.
 
 The mock starts with a seated synthetic pilot, a fictional ship and changing
 flight and actor values. It streams roughly every 52 ms, accepts multiple
@@ -211,6 +269,7 @@ Enter these commands in the mock's terminal; `help` repeats the list:
 | `seat` | Set the simulated pilot seated; emit `ACTOR_ENTER_SEAT` on a transition. |
 | `foot` | Set the simulated pilot on foot; emit `ACTOR_LEAVE_SEAT` on a transition. |
 | `shields on`, `shields off`, `shields mixed` | Set both shield power fields on or off, or set generator on and emitter off. |
+| `limiter active`, `limiter filtered` | Allow or filter simulated speed-limiter actions; does not change the limiter state. |
 | `event spawn`, `event dead`, `event respawn`, `event downed` | Emit the corresponding actor event. |
 | `event enter-seat`, `event leave-seat` | Emit that event without changing the simulated seat state. |
 
@@ -219,21 +278,34 @@ do not receive past events. If a client cannot consume its bounded event
 queue, its stream fails explicitly and must reconnect. Console EOF leaves the
 server running without interactive commands. Stop with Ctrl+C.
 
-The mock lists the 112 actions from the observed catalogue below. It models
+The mock lists the 191 actions from the observed catalogue below. It models
 lights, gear, VTOL, transformation, doors and door locks, IFCS G-safe, ESP,
-proximity assist and coupling, master mode, advanced HUD, light amplification,
-and whole-ship, weapon, thruster and shield power. Their state changes are
+proximity assist, coupling, speed limiter, gravity and wind compensation, stability, core and
+command behavior, master mode, advanced HUD, light amplification, weapon
+gimbals, PIP settings and staggered fire, and whole-ship, weapon, thruster and
+shield power. Their state changes are
 visible in subsequent telemetry while seated. The mock simulates a two-second
 landing-gear transition and independently retains the SCM and NAV HUD states.
 Shield toggles turn both fields off when both are on, and otherwise turn both
-on. These are deliberately simplified simulations, not evidence that the game
+on. The flight, scan, mining and salvage mode controls set a synthetic operator
+mode. Scanning actions return `MAP_INACTIVE` outside scan mode; in scan mode
+they return `OK` with a message that scan results are not simulated. Mining and
+salvage actions return `MAP_INACTIVE` because the mock has no such equipment.
+Speed-limiter actions can be switched between `OK` and `FILTERED` with the
+`limiter` console command; this is a test control, not a model of the game's
+filter conditions. On/off/toggle affect synthetic telemetry, while up/down
+accept presses and holds without simulating a numeric limit. Radar ping also
+accepts presses and holds while seated, but produces no simulated radar result.
+The mock emergency-exit action sets the actor on foot and emits its synthetic
+seat-leave event; the live check did not establish game event delivery.
+These are deliberately simplified simulations, not evidence that the game
 behaves identically. Other listed
 actions return `FAILED` with a message that they are not simulated; they do
 not pretend to succeed. Unknown actions return `UNKNOWN_ACTION`, holds on
 non-holdable actions return `HOLD_NOT_ALLOWED`, and simulated vehicle actions
-on foot return `MAP_INACTIVE`. The catalogue marks only `v_invoke_ping` as
-holdable; it is not otherwise simulated. The mock validates a supplied hold as
-1–5000 ms, matching the gateway's limits rather than asserting game limits.
+on foot return `MAP_INACTIVE`. FOIP view remains unsimulated. The mock
+validates a supplied hold as 1–5000 ms, matching the gateway's limits rather
+than asserting game limits.
 
 Use the gateway's normal local MFD field selection and pairing to exercise the
 full path, or connect the [terminal viewer](#developer-terminal-viewer) to
@@ -398,11 +470,13 @@ similarly named telemetry field represent the same state.
 ## Observed action catalogue (not part of the proto)
 
 The following is a snapshot from `ListTriggerableActions` on PTU
-`5.0.202.10025`, captured on 2026-11-23. It contains 112 actions in 11
+`5.0.205.26720`, captured on 2026-12-18. It contains 191 actions in 17
 categories. This is a runtime observation, **not an enum or allowlist defined
 by the descriptor**, and may change with the build or game context. Query the
-running game rather than relying on this snapshot. Only `v_invoke_ping` was
-reported as `holdable: true`; all other entries were reported as `false`.
+running game rather than relying on this snapshot. The five holdable actions
+were `foip_viewownplayer`, `v_ifcs_speed_limiter_down`,
+`v_ifcs_speed_limiter_up`, `v_invoke_ping`, and `v_scanning_trigger_scan`;
+all other entries were reported as not holdable.
 
 ```text
 lights_controller (3)
@@ -410,11 +484,15 @@ lights_controller (3)
   v_lights_off
   v_lights_on
 
-player (4)
+player (5)
   mobiglas
   toggle_flashlight
+  toggleEquipHelmet
   v_starmap
   visor_wipe
+
+player_choice (1)
+  pc_pit_inventory
 
 player_emotes (34)
   emote_agree
@@ -452,7 +530,17 @@ player_emotes (34)
   emote_wave
   emote_whistle
 
-seat_general (17)
+player_input_optical_tracking (7)
+  foip_cyclechannel
+  foip_viewownplayer
+  headtrack_enabled
+  headtrack_recenter_device
+  hmd_recenter
+  hmd_theater_mode_toggle
+  hmd_toggle
+
+seat_general (26)
+  v_close_all_doors
   v_eject
   v_emergency_exit
   v_enter_remote_turret_1
@@ -461,6 +549,9 @@ seat_general (17)
   v_light_amplification_off
   v_light_amplification_on
   v_light_amplification_toggle
+  v_lock_all_doors
+  v_lock_all_ports
+  v_open_all_doors
   v_operator_mode_cycle_back
   v_operator_mode_cycle_forward
   v_set_flight_mode
@@ -470,24 +561,29 @@ seat_general (17)
   v_set_refuel_mode
   v_set_salvage_mode
   v_set_scan_mode
-
-spaceship_docking (1)
-  v_toggle_docking_request
-
-spaceship_general (11)
-  v_close_all_doors
-  v_flightready
-  v_lock_all_doors
-  v_lock_all_ports
-  v_open_all_doors
-  v_self_destruct
   v_toggle_all_doorlocks
   v_toggle_all_doors
   v_toggle_all_portlocks
   v_unlock_all_doors
   v_unlock_all_ports
 
-spaceship_movement (27)
+spaceship_docking (1)
+  v_toggle_docking_request
+
+spaceship_general (2)
+  v_flightready
+  v_self_destruct
+
+spaceship_mining (6)
+  v_jettison_volatile_cargo
+  v_mining_use_consumable1
+  v_mining_use_consumable2
+  v_mining_use_consumable3
+  v_mining_use_permanent_modifier
+  v_toggle_mining_laser_type
+
+spaceship_movement (51)
+  v_atc_loading_area_request
   v_atc_request
   v_toggle_landing_system
   v_deploy_landing_system
@@ -495,6 +591,15 @@ spaceship_movement (27)
   v_flight_advanced_hud_off
   v_flight_advanced_hud_on
   v_flight_advanced_hud_toggle
+  v_ifcs_command_off
+  v_ifcs_command_on
+  v_ifcs_command_toggle
+  v_ifcs_core_off
+  v_ifcs_core_on
+  v_ifcs_core_toggle
+  v_ifcs_gravity_compensation_off
+  v_ifcs_gravity_compensation_on
+  v_ifcs_gravity_compensation_toggle
   v_ifcs_toggle_gforce_safety
   v_ifcs_gsafe_on
   v_ifcs_gsafe_off
@@ -502,10 +607,24 @@ spaceship_movement (27)
   v_ifcs_proximity_assist_on
   v_ifcs_proximity_assist_toggle
   v_ifcs_reset_gmeter_max
+  v_ifcs_speed_limiter_down
+  v_ifcs_speed_limiter_off
+  v_ifcs_speed_limiter_on
+  v_ifcs_speed_limiter_toggle
+  v_ifcs_speed_limiter_up
+  v_ifcs_stability_off
+  v_ifcs_stability_on
+  v_ifcs_stability_toggle
+  v_ifcs_throttle_set_normal
+  v_ifcs_throttle_set_sticky
+  v_ifcs_throttle_swap_mode
   v_ifcs_toggle_esp
   v_ifcs_vector_decoupling_off
   v_ifcs_vector_decoupling_on
   v_ifcs_vector_decoupling_toggle
+  v_ifcs_wind_compensation_off
+  v_ifcs_wind_compensation_on
+  v_ifcs_wind_compensation_toggle
   v_master_mode_cycle
   v_master_mode_set_nav
   v_master_mode_set_scm
@@ -536,12 +655,58 @@ spaceship_quantum (1)
 spaceship_radar (1)
   v_invoke_ping
 
+spaceship_salvage (16)
+  tractor_beam_vehicle_decrease_distance
+  tractor_beam_vehicle_increase_distance
+  v_salvage_cycle_modifiers_focused
+  v_salvage_cycle_modifiers_left
+  v_salvage_cycle_modifiers_right
+  v_salvage_cycle_modifiers_structural
+  v_salvage_decrease_beam_spacing
+  v_salvage_focus_all_heads
+  v_salvage_focus_disintegrate
+  v_salvage_focus_fracture
+  v_salvage_focus_left
+  v_salvage_focus_right
+  v_salvage_increase_beam_spacing
+  v_salvage_reset_gimbal
+  v_salvage_toggle_beam_spacing_axis
+  v_salvage_toggle_gimbal_mode
+
+spaceship_scanning (3)
+  v_dec_scan_focus_level
+  v_inc_scan_focus_level
+  v_scanning_trigger_scan
+
 spaceship_target_hailing (1)
   v_target_hail
+
+spaceship_weapons (21)
+  v_weapon_gimbals_state_set_locked
+  v_weapon_gimbals_state_set_unlocked
+  v_weapon_gimbals_state_toggle
+  v_weapon_pip_combination_type_set_combined_weapon_group
+  v_weapon_pip_combination_type_set_single
+  v_weapon_pip_combination_type_toggle
+  v_weapon_pip_fade_off
+  v_weapon_pip_fade_on
+  v_weapon_pip_fade_toggle
+  v_weapon_pip_prec_line_off
+  v_weapon_pip_prec_line_on
+  v_weapon_pip_prec_line_toggle
+  v_weapon_pip_set_lag
+  v_weapon_pip_set_lead
+  v_weapon_pip_toggle_lead_lag
+  v_weapon_staggered_fire_off
+  v_weapon_staggered_fire_on
+  v_weapon_staggered_fire_toggle
+  v_weapon_ui_scale_off
+  v_weapon_ui_scale_on
+  v_weapon_ui_scale_toggle
 ```
 
 For live test results and their limitations, see
-[Action and stream observations](#action-and-stream-observations). The game
+[Authenticated live check](#authenticated-live-check). The game
 controls permission and other operational constraints are described in the
 [setup guide](../README.md#windows-quick-start) and
 [gateway protocol](PROTOCOL.md#game-controls).
