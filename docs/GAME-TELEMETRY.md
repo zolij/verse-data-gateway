@@ -18,6 +18,19 @@ reserved ranges and names, and RPC input/output and streaming flags match.
 Declaration order and method options were excluded from that comparison.
 This does not establish runtime compatibility.
 
+The SDK says the default stream interval is 50 ms (20 Hz), while the generated
+API reference describes approximately 30 Hz; consumers should not assume a
+fixed frequency. `header.sequence` identifies the built frame and increases
+while the game runs. The dashboard warns after five seconds of repeated
+sequence values and clears the warning when a different sequence arrives.
+The warning does not by itself prove why the frame stopped changing.
+
+The game sends tracked contract details once per revision. Selected details
+are retained until the next details arrive or tracking ends; details from an
+earlier revision are marked last known while the new revision is pending.
+When authentication fails, the gateway does not repeatedly send the rejected
+passphrase; update the setting and restart collection.
+
 An earlier descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
 `13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions
 were checked against the corresponding descriptors embedded in that build's

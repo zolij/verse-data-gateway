@@ -5,7 +5,7 @@ using Sc.Game.Telemetry.V1;
 
 namespace VerseDataGateway.Core;
 
-public sealed class GameTelemetryReader(int port, string gamePassphrase = "")
+public sealed class GameTelemetryReader(int port, string gamePassphrase = "", TimeProvider? clock = null)
 {
     private sealed record ReceivedFrame(TelemetryStreamResponse Message, byte[] Payload);
 
@@ -35,6 +35,7 @@ public sealed class GameTelemetryReader(int port, string gamePassphrase = "")
         {
             try
             {
+                var sequenceMonitor = new FrameSequenceMonitor(clock ?? TimeProvider.System);
                 using var channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}",
                     new GrpcChannelOptions { MaxReceiveMessageSize = 1024 * 1024 });
                 using var call = channel.CreateCallInvoker().AsyncServerStreamingCall(StreamMethod, null,
@@ -48,18 +49,26 @@ public sealed class GameTelemetryReader(int port, string gamePassphrase = "")
                 {
                     foreach (var sink in sinks) sink(frame.Message);
                     rawSink?.Invoke(frame.Message, frame.Payload);
-                    status("Game connected");
+                    status(sequenceMonitor.IsRepeating(frame.Message.Header?.Sequence)
+                        ? "Game stream repeating the same frame; telemetry may be stale"
+                        : "Game connected");
                     delay = 1;
                 }
                 status("Game stream ended; reconnecting");
             }
             catch (RpcException) when (cancellationToken.IsCancellationRequested) { break; }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+            catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
+            {
+                status("Game authentication failed; check the telemetry passphrase");
+                disconnected?.Invoke();
+                try { await Task.Delay(Timeout.Infinite, cancellationToken); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+                break;
+            }
             catch (RpcException ex)
             {
-                status(ex.StatusCode == StatusCode.Unauthenticated
-                    ? "Game authentication failed; check the telemetry passphrase"
-                    : $"Game unavailable ({ex.StatusCode}); reconnecting");
+                status($"Game unavailable ({ex.StatusCode}); reconnecting");
             }
             disconnected?.Invoke();
             await Task.Delay(TimeSpan.FromSeconds(delay + Random.Shared.NextDouble()), cancellationToken);

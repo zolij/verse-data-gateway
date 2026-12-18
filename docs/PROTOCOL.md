@@ -63,10 +63,11 @@ sensitive; select them separately for each destination.
 
 Batch and snapshot timestamps are local UTC receive/window times, **not server
 simulation ticks**. Selected `header` and `game` fields are game-provided
-values, not gateway timestamps; their runtime semantics are unverified.
+values, not gateway timestamps; see the official SDK for their meanings.
 The collection schedule is monotonic; wall-clock corrections may affect UTC
 timestamps. A missing section retains its last snapshot with its original
-`updated_at`; `last_known` marks disconnection or known inactive vehicle state.
+`updated_at`; `last_known` marks disconnection, known inactive vehicle state,
+or contract details awaiting a new revision.
 Even `last_known: false` is not a freshness guarantee: always inspect `updated_at`.
 A newly received section replaces its previous snapshot, including absent fields.
 No prior stream snapshot survives a new game connection.
