@@ -169,4 +169,28 @@ public sealed class AggregationTests
         Assert.Empty(mfd.Current().Fields);
         Assert.Empty(remote.CloseWindow(0)!.Snapshot);
     }
+
+    [Fact]
+    public void ContractReplacementSignalsRemovalOfTheOnlySelectedOptionalField()
+    {
+        const string objective = "actor.state.tracked_contract.details.current_objective.text";
+        var remote = new TelemetryAggregator([objective], Guid.NewGuid());
+        var tracked = new ActorContract
+        {
+            Revision = 1,
+            Details = new() { CurrentObjective = new() { Text = "Deliver cargo" } }
+        };
+        var frame = new TelemetryStreamResponse { Actor = new() { State = new() { TrackedContract = tracked } } };
+        remote.Ingest(frame);
+        Assert.Equal("Deliver cargo", remote.CloseWindow(0)!.Snapshot[objective].Value!.GetValue<string>());
+
+        tracked.Revision = 2;
+        tracked.Details = new() { Title = "New revision without an objective" };
+        remote.Ingest(frame);
+        var cleared = Assert.IsType<TelemetryBatch>(remote.CloseWindow(0));
+        Assert.Empty(cleared.Snapshot);
+        tracked.Details = null;
+        remote.Ingest(frame);
+        Assert.Null(remote.CloseWindow(0));
+    }
 }

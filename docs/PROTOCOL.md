@@ -75,7 +75,8 @@ No prior stream snapshot survives a new game connection.
 Tracked contract details are an exception: the game sends details only once per
 revision. The gateway retains selected details with their original receive time.
 While a new revision's details are pending, the previous details are marked
-`last_known`. Stopping tracking, a missing actor or revision zero clears them.
+`last_known`. Stopping tracking, a missing actor or revision zero clears them;
+new details also replace optional fields omitted from that revision.
 Clearing the only selected contract fields may produce a batch with an empty
 snapshot; receivers should treat each batch snapshot as the complete current
 gateway snapshot rather than merging it into the previous one.

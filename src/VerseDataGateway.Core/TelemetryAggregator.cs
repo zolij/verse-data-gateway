@@ -73,7 +73,12 @@ public sealed class TelemetryAggregator
                         contractUpdate is ContractDetailsUpdate.Retain or ContractDetailsUpdate.Pending)
                         snapshot[path] = snapshot[path] with { LastKnown = contractUpdate == ContractDetailsUpdate.Pending };
                     else
+                    {
                         snapshot.Remove(path);
+                        if (contractUpdate == ContractDetailsUpdate.Replace &&
+                            path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal))
+                            contractCleared = true;
+                    }
                 }
                 foreach (var field in fields.Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal)))
                 {
