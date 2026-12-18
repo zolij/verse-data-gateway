@@ -222,6 +222,9 @@ self-destruct, but the game still decides whether any action is permitted.
 Shield level/faces, hydrogen fuel and quantum fuel use SDK 0–1 ratios
 (`0.75` → `75%`). Quantum fuel was absent in the earlier sampled PTU stream;
 the current build has not been sampled.
+Force-feedback intensities and axis values are also shown as percentages;
+network packet loss uses its SDK percentage scale. SDK Unix-millisecond
+timestamps are shown as UTC dates when representable, or as unavailable.
 Actor health, oxygen, hunger and thirst use
 `current / max`: enable both the `current` and `max` fields in gateway MFD
 settings. A missing, nonpositive or mismatched maximum is marked unavailable,

@@ -40,7 +40,7 @@ const profile = revision => ({
   ]
 });
 
-async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [] } = {}) {
+async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [], extraTiles = [] } = {}) {
   const elements = new Map();
   function element() {
     const queries = new Map();
@@ -150,6 +150,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       }];
     }
   }
+  if (remote) remote.pages[0].tiles.push(...structuredClone(extraTiles));
   const summaryStatuses = [];
   const response = (status, data, etag = null) => ({
     status, ok: status >= 200 && status < 300,
@@ -544,8 +545,10 @@ test("SDK telemetry templates add only editable fields without triggering action
 
 test("SDK monitoring templates create editable fields and a shield face list", async () => {
   const facePath = "vehicle.state.shields.faces";
+  const expiryPath = "actor.state.tracked_contract.details.ends_at_unix_ms";
   const view = await fixture({ withAction: true, extraFields: [
-    { path: facePath, repeated: true, numeric: true, type: "float", display_format: "percent_fraction" }
+    { path: facePath, repeated: true, numeric: true, type: "float", display_format: "percent_fraction" },
+    { path: expiryPath, repeated: false, numeric: false, type: "int64", display_format: "timestamp_utc" }
   ] });
   await view.element("edit-profile").click();
   for (const name of ["Fuel reserves", "Vehicle condition", "Flight instruments", "Actor environment", "Tracked contract"]) {
@@ -564,7 +567,8 @@ test("SDK monitoring templates create editable fields and a shield face list", a
       ["actor.environment.breathable_atmosphere", "value"], ["actor.vitals.gravity", "value"], ["actor.vitals.pressure", "value"]],
     [["actor.state.tracked_contract.details.title", "value"], ["actor.state.tracked_contract.details.giver_name", "value"],
       ["actor.state.tracked_contract.details.current_objective.text", "value"],
-      ["actor.state.tracked_contract.details.objectives_completed", "value"], ["actor.state.tracked_contract.details.objectives_total", "value"]]
+      ["actor.state.tracked_contract.details.objectives_completed", "value"], ["actor.state.tracked_contract.details.objectives_total", "value"],
+      [expiryPath, "value"]]
   ]);
   assert.ok(groups.every(group => group.components.every(item => item.format === "auto")));
   assert.deepEqual(view.actionRequests, []);
@@ -585,6 +589,18 @@ test("SDK monitoring templates create editable fields and a shield face list", a
   }
   view.workspace.paint({ selected_fields: [], fields: {} }, true, 0, () => "now");
   assert.equal(card.children[1].textContent, "Not selected");
+  const expiry = view.element("custom-cards").children[5].children[1].children[5];
+  const snapshot = { selected_fields: [expiryPath], last_frame_age_ms: 0, fields: {
+    [expiryPath]: { value: "1735689600123", age_ms: 0, last_known: false }
+  } };
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(expiry.children[1].textContent, "2025-01-01 00:00:00.123 UTC");
+  assert.equal(expiry.dataset.state, "live");
+  snapshot.fields[expiryPath].value = "9223372036854775807";
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(expiry.children[1].textContent, "Unavailable");
+  assert.match(expiry.children[2].textContent, /INVALID UTC TIMESTAMP/);
+  assert.equal(expiry.dataset.state, "unavailable");
 });
 
 test("contract details remain current while their revision is confirmed by fresh frames", async () => {
@@ -603,6 +619,31 @@ test("contract details remain current while their revision is confirmed by fresh
   snapshot.last_frame_age_ms = 2000;
   view.workspace.paint(snapshot, true, 0, () => "10 s ago");
   assert.equal(card.dataset.state, "stale");
+});
+
+test("standalone status and value cards keep raw rules and timestamp overrides", async () => {
+  const path = "header.game_time_unix_ms";
+  const base = { field: path, size: "normal", decimals: 2, format: "auto", rules: [] };
+  const timestamp = "1735689600123";
+  const view = await fixture({ withAction: true, extraFields: [
+    { path, repeated: false, numeric: false, type: "int64", display_format: "timestamp_utc" }
+  ], extraTiles: [
+    { ...base, id: "00000000-0000-4000-8000-000000000001", label: "Time", widget: "value" },
+    { ...base, id: "00000000-0000-4000-8000-000000000002", label: "Raw", widget: "value", format: "number" },
+    { ...base, id: "00000000-0000-4000-8000-000000000003", label: "Status", widget: "status",
+      rules: [{ value: timestamp, label: "Matched", color: "green" }] }
+  ] });
+  const [, time, raw, status] = view.element("custom-cards").children;
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: timestamp, age_ms: 0, last_known: false } } };
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(time.children[1].textContent, "2025-01-01 00:00:00.123 UTC");
+  assert.equal(raw.children[1].textContent, timestamp);
+  assert.equal(status.children[1].textContent, "Matched");
+  assert.equal(status.dataset.color, "green");
+  snapshot.fields[path].age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "old");
+  assert.equal(status.dataset.color, "neutral");
+  assert.equal(status.dataset.state, "stale");
 });
 
 test("previously saved template controls remain visible and survive editing", async () => {

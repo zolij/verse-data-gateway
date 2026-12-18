@@ -493,7 +493,15 @@ public sealed class MfdProfileTests : IDisposable
     [InlineData("actor.vitals.thirst.current", "percent_max", "actor.vitals.thirst.max")]
     [InlineData("actor.vitals.body_temperature.current", "number", "actor.vitals.body_temperature.max")]
     [InlineData("vehicle.state.health", "percent_fraction", null)]
-    public void CatalogUsesDocumentedPercentageScales(string path, string format, string? maximum)
+    [InlineData("force_feedback.angular.x.resistance", "percent_fraction", null)]
+    [InlineData("force_feedback.linear.z.damping", "percent_fraction", null)]
+    [InlineData("force_feedback.gunfire", "percent_fraction", null)]
+    [InlineData("force_feedback.stick_shaker", "percent_fraction", null)]
+    [InlineData("game.debug.network.packet_loss_percent", "percent", null)]
+    [InlineData("header.game_time_unix_ms", "timestamp_utc", null)]
+    [InlineData("game.debug.universe_time_unix_ms", "timestamp_utc", null)]
+    [InlineData("actor.state.tracked_contract.details.ends_at_unix_ms", "timestamp_utc", null)]
+    public void CatalogUsesDocumentedDisplayFormats(string path, string format, string? maximum)
     {
         var field = MfdCatalogField.From(FieldCatalog.All[path]);
         Assert.Equal(format, field.DisplayFormat);

@@ -190,9 +190,19 @@ public static class MfdFieldFormats
         "vehicle.state.health" or
         "vehicle.state.flight.instruments.hydrogen_fuel" or "vehicle.state.flight.instruments.quantum_fuel" or
         "vehicle.state.flight.instruments.boost.output" or "vehicle.state.flight.instruments.boost.reserves" or
-        "vehicle.state.quantum_travel.spool_ratio" or "vehicle.state.quantum_travel.calibration_ratio" => "percent_fraction",
+        "vehicle.state.quantum_travel.spool_ratio" or "vehicle.state.quantum_travel.calibration_ratio" or
+        "force_feedback.angular.x.resistance" or "force_feedback.angular.x.damping" or
+        "force_feedback.angular.y.resistance" or "force_feedback.angular.y.damping" or
+        "force_feedback.angular.z.resistance" or "force_feedback.angular.z.damping" or
+        "force_feedback.linear.x.resistance" or "force_feedback.linear.x.damping" or
+        "force_feedback.linear.y.resistance" or "force_feedback.linear.y.damping" or
+        "force_feedback.linear.z.resistance" or "force_feedback.linear.z.damping" or
+        "force_feedback.gunfire" or "force_feedback.stick_shaker" => "percent_fraction",
+        "game.debug.network.packet_loss_percent" => "percent",
         "actor.vitals.health.current" or "actor.vitals.oxygen.current" or
         "actor.vitals.hunger.current" or "actor.vitals.thirst.current" => "percent_max",
+        "header.game_time_unix_ms" or "game.debug.universe_time_unix_ms" or
+        "actor.state.tracked_contract.details.ends_at_unix_ms" => "timestamp_utc",
         _ => "number"
     };
 }

@@ -365,6 +365,7 @@ Field metadata entries contain `path`, `type` (lowercase protobuf scalar type),
 `numeric` identifies scalar types that can be safely percentage-formatted;
 int64/uint64 wire strings are excluded. `maximum_field` identifies a gauge's
 companion maximum, if applicable; it does not enable that field.
+`display_format` may also be `timestamp_utc` for SDK Unix-millisecond fields.
 Only fields enabled in the MFD allowlist are
 listed. Existing field-value entries and the 4 Hz snapshot cadence are unchanged.
 
@@ -450,8 +451,15 @@ Automatic field formats are:
 | `vehicle.state.flight.instruments.hydrogen_fuel` | 0–1 ratio |
 | `vehicle.state.flight.instruments.quantum_fuel` | 0–1 ratio |
 | `vehicle.state.health`, boost output and reserves, quantum spool and calibration ratios | 0–1 ratios |
+| `force_feedback` axis resistance and damping, gunfire and stick shaker | 0–1 ratios |
+| `game.debug.network.packet_loss_percent` | 0–100 percentage |
 | `actor.vitals.health.current`, `actor.vitals.oxygen.current`, `actor.vitals.hunger.current`, `actor.vitals.thirst.current` | Current divided by the corresponding `.max` |
+| `header.game_time_unix_ms`, `game.debug.universe_time_unix_ms`, `actor.state.tracked_contract.details.ends_at_unix_ms` | Unix milliseconds displayed in UTC |
 | Other fields, including temperature | Raw values |
+
+UTC timestamps are converted only when the integer is exactly representable and
+within the JavaScript date range; otherwise they display as unavailable. The
+`number` override retains the original wire string.
 
 For `percent_max`, both fields must be shared and received. The maximum must
 be finite, positive, and have the same `updated_at` and `last_known` status as

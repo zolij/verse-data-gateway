@@ -77,7 +77,8 @@ const MfdWorkspace = (() => {
       ["actor.state.tracked_contract.details.giver_name", "Giver"],
       ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
       ["actor.state.tracked_contract.details.objectives_completed", "Completed"],
-      ["actor.state.tracked_contract.details.objectives_total", "Total"]
+      ["actor.state.tracked_contract.details.objectives_total", "Total"],
+      ["actor.state.tracked_contract.details.ends_at_unix_ms", "Expires (UTC)"]
     ] }
   ];
   const presetActionLabels = {
@@ -510,6 +511,7 @@ const MfdWorkspace = (() => {
       const maximum = selected.has(definition?.maximum_field) ? snapshot?.fields?.[definition.maximum_field] : null;
       const maximumValue = MfdPresentation.maximumValue(field, maximum);
       const needsMaximum = mode === "percent_max" && field?.value != null && !MfdPresentation.validMaximum(maximumValue);
+      const invalidTimestamp = mode === "timestamp_utc" && field?.value != null && MfdPresentation.timestamp(field.value) === null;
       const history = tile.field === "events.events.type";
       card.dataset.color = "neutral";
       if (!selected.has(tile.field) || !field) {
@@ -561,8 +563,9 @@ const MfdWorkspace = (() => {
       if (needsMaximum && !rule)
         meta.textContent = "PERCENTAGE UNAVAILABLE / " + meta.textContent +
           " / Enable and receive matching " + (definition?.maximum_field ?? "maximum field");
+      if (invalidTimestamp && !rule) meta.textContent = "INVALID UTC TIMESTAMP / " + meta.textContent;
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
-        field.value === null || needsMaximum && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
+        field.value === null || (needsMaximum || invalidTimestamp) && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
     }
     for (const { tile, summary, kind } of groups.values()) {
       if (kind === "power" && !draft) {
@@ -974,6 +977,7 @@ const MfdWorkspace = (() => {
       ? "Percentage needs a positive, matching " + (field?.maximum_field ?? "maximum field") + ". Enable that field in PC settings too."
       : mode === "percent_fraction" ? "A raw value of 0.75 is displayed as 75%."
       : mode === "percent" ? "A raw value of 75 is displayed as 75%."
+      : mode === "timestamp_utc" ? "Unix milliseconds are displayed as a date and time in UTC."
       : "Values are displayed without percentage scaling. Status rules always match raw values.";
   }
   function addRule(rule = { value: "", label: "", color: "neutral" }) {
