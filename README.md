@@ -51,8 +51,8 @@ For the recovered game-side schema, see the
 
 ## Windows quick start
 
-The PTU 5.0.205.26720 local `GameTelemetryService` was tested at
-`127.0.0.1:29420`. Results and limitations are in the
+The PTU 5.0.205.26720 local `GameTelemetryService` was tested with a custom
+port at `127.0.0.1:29420`. Results and limitations are in the
 [live test](docs/GAME-TELEMETRY.md#authenticated-live-check).
 
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
@@ -68,7 +68,7 @@ The PTU 5.0.205.26720 local `GameTelemetryService` was tested at
    subfolder), preserving any existing settings:
 
    ```text
-   grpc.client.server.port = 29420
+   grpc.client.server.port = 2942
    grpc.client.server.external = 0
    server.game.telemetry.enabled = 1
    ```
@@ -81,16 +81,17 @@ The PTU 5.0.205.26720 local `GameTelemetryService` was tested at
    commands in the game console instead:
 
    ```text
-   grpc.client.server.port 29420
+   grpc.client.server.port 2942
    grpc.client.server.external 0
    server.game.telemetry.enabled 1
    ```
 
    For controls, also enter `server.game.telemetry.trigger.actions.enabled 1`.
 
-   The gateway defaults to game port `29420`. Keep its game port equal to the
-   configured port and `external` set to `0`. Check the gateway setting and
-   `user.cfg` together.
+   The gateway defaults to game port `2942`. Keep its game port equal to the
+   configured port and `external` set to `0`. Existing saved ports are not
+   changed by updates; if necessary, update **Settings > Game > Game port**
+   and `user.cfg` together.
 
 3. Open **Settings** in the dashboard. Under **Local MFD**, choose a network
    interface and port on a trusted network and enable local MFD access. The
@@ -350,7 +351,7 @@ dotnet publish src/VerseDataGateway.Windows -c Release -r win-x64 --self-contain
 ```
 
 The standalone mock replaces the game's local gRPC service with synthetic,
-interactive telemetry for development. It listens only on `127.0.0.1:29420`
+interactive telemetry for development. It listens only on `127.0.0.1:2942`
 by default; run it on the same OS as the gateway and configure matching game
 ports. Optional passphrase protection can exercise authenticated requests.
 It cannot share a port with the game. It is not included in the

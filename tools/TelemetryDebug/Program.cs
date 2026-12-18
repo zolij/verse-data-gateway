@@ -9,7 +9,7 @@ if (args.Length > 2 || args.Length >= 1 && (!int.TryParse(args[0], out _) || int
     return 2;
 }
 
-var port = args.Length == 0 ? 29420 : int.Parse(args[0]);
+var port = args.Length == 0 ? GatewayOptions.DefaultGamePort : int.Parse(args[0]);
 var section = args.Length == 2 ? args[1] : null;
 var gamePassphrase = Environment.GetEnvironmentVariable("VERSE_DATA_GATEWAY_GAME_PASSPHRASE") ?? "";
 GameTelemetryAuthorization.Validate(gamePassphrase);

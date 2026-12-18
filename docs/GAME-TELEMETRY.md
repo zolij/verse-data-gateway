@@ -26,8 +26,8 @@ action messages are unchanged. The descriptors do not specify which data is
 actually emitted or which actions are available.
 
 The PTU `5.0.205.26720` manifest and local game log were checked on 2026-12-18.
-The log records `sc.game.telemetry.v1.GameTelemetryService` registered at
-`127.0.0.1:29420` with one gRPC service configured. It also reports a
+The log records `sc.game.telemetry.v1.GameTelemetryService` registered at the
+custom port `127.0.0.1:29420` with one gRPC service configured. It also reports a
 game-telemetry passphrase being generated and the local services server being
 used. This confirms the game-side service is configured, unlike the earlier
 2026-11-26 log. On 2026-12-18, the embedded descriptors in that build's
@@ -197,11 +197,11 @@ For local development, run the separate terminal tool from the repository root:
 
 ```sh
 dotnet run --project tools/TelemetryDebug
-dotnet run --project tools/TelemetryDebug -- 29420
-dotnet run --project tools/TelemetryDebug -- 29420 vehicle
+dotnet run --project tools/TelemetryDebug -- 2942
+dotnet run --project tools/TelemetryDebug -- 2942 vehicle
 ```
 
-The optional arguments are the game gRPC port (default `29420`) and a section
+The optional arguments are the game gRPC port (default `2942`) and a section
 filter: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`,
 `turret` or `game`.
 When authentication is required, set `VERSE_DATA_GATEWAY_GAME_PASSPHRASE` in
@@ -233,7 +233,7 @@ dotnet run --project tools/TelemetryMock
 dotnet run --project tools/TelemetryMock -- 29422
 ```
 
-The optional argument is the port (`1024`–`65535`, default `29420`). Configure
+The optional argument is the port (`1024`–`65535`, default `2942`). Configure
 the gateway's **Game** port to match and explicitly start collection as usual.
 Keep the game service stopped or use a different port: only one process can
 listen on the same address and port. The mock listens exclusively on
