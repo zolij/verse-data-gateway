@@ -186,6 +186,7 @@ also use this compact display. The built-in templates use short control labels
 and show Boolean state as On/Off or Active/Inactive in automatic format.
 New G-safe and Coupled flight templates show whether the setting is available
 separately from whether it is active; Master mode also shows spool completion.
+Coupled flight names the active modes **Coupled** and **Decoupled**.
 Select these extra fields on the PC. Existing saved cards are not updated.
 Templates use a single Toggle control where available. Recognizable older
 built-in templates are converted once when the profile store is loaded.

@@ -96,7 +96,7 @@ const MfdWorkspace = (() => {
   const presetBooleanLabels = {
     "Vehicle lights": ["On", "Off"],
     "G-safe": ["Active", "Inactive"],
-    "Coupled flight": ["Active", "Inactive"],
+    "Coupled flight": ["Coupled", "Decoupled"],
     "Advanced HUD": ["On", "Off"],
     "Flight light amplification": ["On", "Off"],
     "System power": ["On", "Off"]

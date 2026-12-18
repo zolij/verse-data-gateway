@@ -508,6 +508,16 @@ public sealed class MfdProfileTests : IDisposable
         Assert.Equal(maximum, field.MaximumField);
     }
 
+    [Fact]
+    public void AllForceFeedbackAxesUseSdkFractionScale()
+    {
+        foreach (var group in new[] { "angular", "linear" })
+        foreach (var axis in new[] { "x", "y", "z" })
+        foreach (var field in new[] { "resistance", "damping" })
+            Assert.Equal("percent_fraction", MfdCatalogField.From(
+                FieldCatalog.All[$"force_feedback.{group}.{axis}.{field}"]).DisplayFormat);
+    }
+
     [Theory]
     [InlineData("actor.state.locomotion", "percent")]
     [InlineData("actor.state.uec_balance", "percent_fraction")]

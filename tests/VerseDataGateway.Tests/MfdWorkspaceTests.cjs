@@ -817,6 +817,23 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   assert.equal(view.element("custom-cards").children[1].children[1].children[0].children[0].textContent, "Yes");
 });
 
+test("coupled flight describes both SDK flight modes without treating unknown as decoupled", async () => {
+  const path = "vehicle.state.flight.settings.ifcs_coupled.active";
+  const view = await fixture({ mappedAction: true, extraFields: [
+    { path, repeated: false, numeric: false, type: "bool", display_format: "number" }
+  ] });
+  await view.element("edit-profile").click();
+  presetCard(view, "Coupled flight").children[0].click();
+  await view.element("save-profile").click();
+  const value = view.element("custom-cards").children[1].children[1].children[0].children[0];
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
+  for (const [input, expected] of [[true, "Coupled"], [false, "Decoupled"], [null, "Unknown"]]) {
+    snapshot.fields[path].value = input;
+    view.workspace.paint(snapshot, true, 0, () => "");
+    assert.equal(value.textContent, expected);
+  }
+});
+
 test("combined controls and telemetry update independently", async () => {
   const view = await fixture({ mappedAction: true, combined: true });
   const group = view.element("custom-cards").children[0];
