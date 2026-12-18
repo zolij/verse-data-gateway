@@ -12,7 +12,12 @@ if (args.Length > 2 || args.Length >= 1 && (!int.TryParse(args[0], out _) || int
 var port = args.Length == 0 ? GatewayOptions.DefaultGamePort : int.Parse(args[0]);
 var section = args.Length == 2 ? args[1] : null;
 var gamePassphrase = Environment.GetEnvironmentVariable("VERSE_DATA_GATEWAY_GAME_PASSPHRASE") ?? "";
-GameTelemetryAuthorization.Validate(gamePassphrase);
+try { GameTelemetryAuthorization.Validate(gamePassphrase); }
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine($"Invalid game telemetry passphrase: {ex.Message}");
+    return 2;
+}
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 var view = new TelemetryDebugView();
