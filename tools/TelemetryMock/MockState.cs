@@ -14,6 +14,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     private bool hudScm, hudNav, lightAmplification, power = true, weaponsPower = true, enginesPower = true;
     private bool shieldGenerators = true, shieldEmitters = true;
     private bool gravityCompensation = true, stability = true, ifcsCore = true, windCompensation = true, commandBehaviour = true;
+    private bool speedLimiter = true, limiterFiltered;
     private bool precisionLines = true, useLagPips = true, useSinglePips, useFadingPips, gimbalsLocked, staggeredFire;
     private bool doorsOpen, doorsLocked;
     private bool gear, vtol, transformation;
@@ -46,6 +47,11 @@ public sealed class MockState(TimeProvider? timeProvider = null)
     public void SetShields(bool generators, bool emitters)
     {
         lock (gate) { shieldGenerators = generators; shieldEmitters = emitters; }
+    }
+
+    public void SetLimiterFiltered(bool filtered)
+    {
+        lock (gate) limiterFiltered = filtered;
     }
 
     public void Emit(GameEvent.Types.GameEventType type)
@@ -185,7 +191,7 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                             IfcsGSafe = Available(gSafe), IfcsEsp = Available(esp), IfcsProximityAssist = Available(proximity),
                             IfcsCoupled = Available(coupled), AdvancedHudEnabledScm = hudScm, AdvancedHudEnabledNav = hudNav,
                             FlightLightAmplification = lightAmplification, IfcsGravityCompensation = Available(gravityCompensation),
-                            IfcsCruiseMode = Available(false), IfcsSpeedLimiter = Available(true),
+                            IfcsCruiseMode = Available(false), IfcsSpeedLimiter = Available(speedLimiter),
                             IfcsProximityAssistLanding = Available(true), IfcsStability = Available(stability),
                             IfcsCore = Available(ifcsCore), IfcsWindCompensation = Available(windCompensation),
                             IfcsCommandBehaviour = Available(commandBehaviour), AdvancedHudLabels = true, CoursePrediction = true
@@ -274,6 +280,19 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                     return Response(TriggerGameActionStatus.MapInactive, "The mock scanning action map is inactive.");
                 return Response(TriggerGameActionStatus.Ok, "Mock scan action accepted; scan results are not simulated.");
             }
+            if (request.ActionName.StartsWith("v_ifcs_speed_limiter_", StringComparison.Ordinal))
+            {
+                if (!seated)
+                    return Response(TriggerGameActionStatus.MapInactive, "The mock vehicle action map is inactive on foot.");
+                if (limiterFiltered)
+                    return Response(TriggerGameActionStatus.Filtered, "Mock speed-limiter controls are filtered.");
+                if (request.ActionName is "v_ifcs_speed_limiter_up" or "v_ifcs_speed_limiter_down")
+                    return Response(TriggerGameActionStatus.Ok, "Mock limiter adjustment accepted; the numeric limit is not simulated.");
+            }
+            if (request.ActionName == "v_invoke_ping")
+                return seated
+                    ? Response(TriggerGameActionStatus.Ok, "Mock ping accepted; radar results are not simulated.")
+                    : Response(TriggerGameActionStatus.MapInactive, "The mock vehicle action map is inactive on foot.");
 
             Action? apply = request.ActionName switch
             {
@@ -320,6 +339,9 @@ public sealed class MockState(TimeProvider? timeProvider = null)
                 "v_ifcs_command_off" => () => commandBehaviour = false,
                 "v_ifcs_command_on" => () => commandBehaviour = true,
                 "v_ifcs_command_toggle" => () => commandBehaviour = !commandBehaviour,
+                "v_ifcs_speed_limiter_off" => () => speedLimiter = false,
+                "v_ifcs_speed_limiter_on" => () => speedLimiter = true,
+                "v_ifcs_speed_limiter_toggle" => () => speedLimiter = !speedLimiter,
                 "v_master_mode_cycle" => () => mode = mode == VehicleMasterMode.Scm ? VehicleMasterMode.Navigation : VehicleMasterMode.Scm,
                 "v_master_mode_set_nav" => () => mode = VehicleMasterMode.Navigation,
                 "v_master_mode_set_scm" => () => mode = VehicleMasterMode.Scm,

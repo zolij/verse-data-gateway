@@ -269,6 +269,7 @@ Enter these commands in the mock's terminal; `help` repeats the list:
 | `seat` | Set the simulated pilot seated; emit `ACTOR_ENTER_SEAT` on a transition. |
 | `foot` | Set the simulated pilot on foot; emit `ACTOR_LEAVE_SEAT` on a transition. |
 | `shields on`, `shields off`, `shields mixed` | Set both shield power fields on or off, or set generator on and emitter off. |
+| `limiter active`, `limiter filtered` | Allow or filter simulated speed-limiter actions; does not change the limiter state. |
 | `event spawn`, `event dead`, `event respawn`, `event downed` | Emit the corresponding actor event. |
 | `event enter-seat`, `event leave-seat` | Emit that event without changing the simulated seat state. |
 
@@ -279,7 +280,7 @@ server running without interactive commands. Stop with Ctrl+C.
 
 The mock lists the 191 actions from the observed catalogue below. It models
 lights, gear, VTOL, transformation, doors and door locks, IFCS G-safe, ESP,
-proximity assist, coupling, gravity and wind compensation, stability, core and
+proximity assist, coupling, speed limiter, gravity and wind compensation, stability, core and
 command behavior, master mode, advanced HUD, light amplification, weapon
 gimbals, PIP settings and staggered fire, and whole-ship, weapon, thruster and
 shield power. Their state changes are
@@ -290,6 +291,11 @@ on. The flight, scan, mining and salvage mode controls set a synthetic operator
 mode. Scanning actions return `MAP_INACTIVE` outside scan mode; in scan mode
 they return `OK` with a message that scan results are not simulated. Mining and
 salvage actions return `MAP_INACTIVE` because the mock has no such equipment.
+Speed-limiter actions can be switched between `OK` and `FILTERED` with the
+`limiter` console command; this is a test control, not a model of the game's
+filter conditions. On/off/toggle affect synthetic telemetry, while up/down
+accept presses and holds without simulating a numeric limit. Radar ping also
+accepts presses and holds while seated, but produces no simulated radar result.
 The mock emergency-exit action sets the actor on foot and emits its synthetic
 seat-leave event; the live check did not establish game event delivery.
 These are deliberately simplified simulations, not evidence that the game
@@ -297,10 +303,9 @@ behaves identically. Other listed
 actions return `FAILED` with a message that they are not simulated; they do
 not pretend to succeed. Unknown actions return `UNKNOWN_ACTION`, holds on
 non-holdable actions return `HOLD_NOT_ALLOWED`, and simulated vehicle actions
-on foot return `MAP_INACTIVE`. Apart from the scan response described above,
-holdable actions are not otherwise simulated. The mock validates a supplied
-hold as 1–5000 ms, matching the gateway's limits rather than asserting game
-limits.
+on foot return `MAP_INACTIVE`. FOIP view remains unsimulated. The mock
+validates a supplied hold as 1–5000 ms, matching the gateway's limits rather
+than asserting game limits.
 
 Use the gateway's normal local MFD field selection and pairing to exercise the
 full path, or connect the [terminal viewer](#developer-terminal-viewer) to

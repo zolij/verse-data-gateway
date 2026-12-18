@@ -132,9 +132,9 @@ public sealed class TelemetryMockTests
         Assert.Equal(TriggerGameActionStatus.HoldNotAllowed, hold.Status);
         var invalidHold = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 0 }, cancellationToken: deadline.Token);
         Assert.Equal(TriggerGameActionStatus.Failed, invalidHold.Status);
-        var unsupported = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 10 }, cancellationToken: deadline.Token);
-        Assert.Equal(TriggerGameActionStatus.Failed, unsupported.Status);
-        Assert.Contains("not simulated", unsupported.Message);
+        var pingResponse = await client.TriggerGameActionAsync(new() { ActionName = "v_invoke_ping", HoldMs = 500 }, cancellationToken: deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, pingResponse.Status);
+        Assert.Contains("not simulated", pingResponse.Message);
         var changed = await client.TriggerGameActionAsync(new() { ActionName = "v_lights_on" }, cancellationToken: deadline.Token);
         Assert.Equal(TriggerGameActionStatus.Ok, changed.Status);
         var lit = await NextMatching(stream.ResponseStream, frame => frame.Vehicle?.State.LightsEnabled == true, deadline.Token);
@@ -252,8 +252,13 @@ public sealed class TelemetryMockTests
             Assert.Contains("not simulated", response.Message);
         }
         Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_scanning_trigger_scan", 500).Status);
-        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_mining_use_consumable1").Status);
-        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("tractor_beam_vehicle_decrease_distance").Status);
+        var catalog = ActionCatalog.List().Actions;
+        var mining = catalog.Where(action => action.Category == "spaceship_mining").ToArray();
+        var salvage = catalog.Where(action => action.Category == "spaceship_salvage").ToArray();
+        Assert.Equal(6, mining.Length);
+        Assert.Equal(16, salvage.Length);
+        foreach (var action in mining.Concat(salvage))
+            Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger(action.ActionName).Status);
         Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_set_mining_mode").Status);
         Assert.Equal(ActorOperatorMode.Mining, state.Frame().Actor.State.OperatorMode);
         Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_mining_use_consumable1").Status);
@@ -286,6 +291,8 @@ public sealed class TelemetryMockTests
                 frame => frame.Vehicle.State.Flight.Settings.IfcsWindCompensation.Active),
             ("v_ifcs_command_off", "v_ifcs_command_on", "v_ifcs_command_toggle",
                 frame => frame.Vehicle.State.Flight.Settings.IfcsCommandBehaviour.Active),
+            ("v_ifcs_speed_limiter_off", "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_toggle",
+                frame => frame.Vehicle.State.Flight.Settings.IfcsSpeedLimiter.Active),
             ("v_weapon_gimbals_state_set_unlocked", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_toggle",
                 frame => frame.Weapons.Settings.GimbalsLocked),
             ("v_weapon_pip_combination_type_set_combined_weapon_group", "v_weapon_pip_combination_type_set_single",
@@ -313,6 +320,38 @@ public sealed class TelemetryMockTests
         Assert.Equal(TriggerGameActionStatus.MapInactive, state.Trigger(new() { ActionName = "v_ifcs_core_on" }).Status);
         state.SetSeated(true);
         Assert.False(state.Frame().Vehicle.State.Flight.Settings.IfcsCore.Active);
+    }
+
+    [Fact]
+    public void SpeedLimiterFilteringAndHoldResponsesCanBeExercised()
+    {
+        var state = new MockState();
+        TriggerGameActionResponse Trigger(string name, uint? holdMs = null)
+        {
+            var request = new TriggerGameActionRequest { ActionName = name };
+            if (holdMs.HasValue) request.HoldMs = holdMs.Value;
+            return state.Trigger(request);
+        }
+
+        Assert.Contains("filtered", MockConsole.Execute(state, "limiter filtered"));
+        foreach (var name in new[] { "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_off", "v_ifcs_speed_limiter_toggle",
+                     "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+            Assert.Equal(TriggerGameActionStatus.Filtered, Trigger(name).Status);
+        foreach (var name in new[] { "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+            Assert.Equal(TriggerGameActionStatus.Filtered, Trigger(name, 500).Status);
+        Assert.True(state.Frame().Vehicle.State.Flight.Settings.IfcsSpeedLimiter.Active);
+        Assert.Contains("active", MockConsole.Execute(state, "limiter active"));
+        foreach (var name in new[] { "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down" })
+        {
+            var response = Trigger(name, 500);
+            Assert.Equal(TriggerGameActionStatus.Ok, response.Status);
+            Assert.Contains("not simulated", response.Message);
+        }
+        Assert.Contains("Invalid", MockConsole.Execute(state, "limiter invalid"));
+        Assert.Equal(TriggerGameActionStatus.Ok, Trigger("v_invoke_ping", 500).Status);
+        state.SetSeated(false);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_invoke_ping", 500).Status);
+        Assert.Equal(TriggerGameActionStatus.MapInactive, Trigger("v_ifcs_speed_limiter_down", 500).Status);
     }
 
     [Fact]
