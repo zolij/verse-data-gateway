@@ -7,9 +7,18 @@ const MfdWorkspace = (() => {
   const presets = [
     { label: "Vehicle lights", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
     { label: "Landing gear", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
-    { label: "G-safe", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"] },
-    { label: "Coupled flight", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"] },
-    { label: "Master mode", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"] },
+    { label: "G-safe", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
+      ["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
+      ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]
+    ] },
+    { label: "Coupled flight", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
+      ["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
+      ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]
+    ] },
+    { label: "Master mode", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
+      ["vehicle.state.master_mode.mode", "Master mode"],
+      ["vehicle.state.master_mode.spooled", "Spooled"]
+    ] },
     { label: "Advanced HUD", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
     { label: "Flight light amplification", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
     { label: "System power", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
@@ -778,7 +787,7 @@ const MfdWorkspace = (() => {
       const button = node("button", "field-item");
       button.type = "button";
       button.disabled = busy;
-      button.append(node("strong", "", preset.label), node("span", "", preset.fields
+      button.append(node("strong", "", preset.label), node("span", "", preset.fields && !preset.actions.length
         ? "SDK telemetry fields / enable fields on PC" : "Observed PTU association / verify game state"));
       button.addEventListener("click", () => {
         if (busy) return;

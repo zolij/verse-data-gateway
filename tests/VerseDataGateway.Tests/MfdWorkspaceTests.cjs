@@ -450,6 +450,23 @@ test("all built-in templates render direct, descriptive controls", async () => {
   assert.deepEqual(view.actionRequests, []);
 });
 
+test("flight templates distinguish availability, activity and master mode spooling", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  for (const index of [3, 4, 5]) view.element("preset-results").children[index].click();
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.components.filter(item => item.widget === "value")
+    .map(item => [item.field, item.label])), [
+    [["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
+      ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]],
+    [["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
+      ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]],
+    [["vehicle.state.master_mode.mode", "Master mode"], ["vehicle.state.master_mode.spooled", "Spooled"]]
+  ]);
+  assert.deepEqual(view.actionRequests, []);
+});
+
 test("SDK telemetry templates add only editable fields without triggering actions", async () => {
   const view = await fixture({ withAction: true });
   await view.element("edit-profile").click();
