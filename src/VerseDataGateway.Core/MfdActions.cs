@@ -85,9 +85,11 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gam
         try
         {
             var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
-            var response = await client.ListTriggerableActionsAsync(new(),
+            using var call = snapshot.GameAuthentication.StartCall(() => client.ListTriggerableActionsAsync(new(),
                 headers: GameTelemetryAuthorization.CreateHeaders(gamePassphrase),
-                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken);
+                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken));
+            var response = await call.ResponseAsync;
+            snapshot.GameAuthentication.ThrowIfRejected();
             if (response.Actions.Count > 512)
                 throw new InvalidDataException("The game returned too many actions.");
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -99,6 +101,11 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gam
                 result.Add(Describe(action.ActionName, action.Category, action.Holdable, snapshot));
             }
             return result;
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
+        {
+            snapshot.GameAuthentication.Reject();
+            throw;
         }
         finally { catalogLock.Release(); }
     }
@@ -120,7 +127,10 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gam
             if (holdMs.HasValue && !action.Holdable)
                 throw new ArgumentException("This action does not support a hold duration.");
             if (snapshot.Current().ConnectionStatus != "connected")
+            {
+                snapshot.GameAuthentication.ThrowIfRejected();
                 throw new MfdActionForbiddenException();
+            }
             var now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (lastTrigger != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastTrigger, now) < TimeSpan.FromMilliseconds(250))
                 throw new MfdActionBusyException();
@@ -128,13 +138,18 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gam
             if (holdMs.HasValue) request.HoldMs = holdMs.Value;
             var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
             AsyncUnaryCall<TriggerGameActionResponse>? call = null;
-            if (!dispatchIfAuthorized(() => call = client.TriggerGameActionAsync(request,
+            if (!dispatchIfAuthorized(() => call = snapshot.GameAuthentication.StartCall(() => client.TriggerGameActionAsync(request,
                 headers: GameTelemetryAuthorization.CreateHeaders(gamePassphrase),
-                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken)))
+                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellationToken))))
                 throw new MfdActionForbiddenException();
             lastTrigger = now;
             using (call!)
                 return await call!.ResponseAsync;
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
+        {
+            snapshot.GameAuthentication.Reject();
+            throw;
         }
         finally { triggerLock.Release(); }
     }

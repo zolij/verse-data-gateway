@@ -31,6 +31,7 @@ public sealed class MfdSnapshotStore
     private sealed record StoredValue(JsonNode? Value, DateTimeOffset UpdatedAt, bool LastKnown, long Timestamp);
     private readonly Dictionary<string, StoredValue> snapshot = [];
     private readonly TrackedContractState contract = new();
+    internal GameTelemetryAuthenticationState GameAuthentication { get; } = new();
     private string connectionStatus = "disconnected";
     private DateTimeOffset? lastFrameAt;
     private long? lastFrameTimestamp;

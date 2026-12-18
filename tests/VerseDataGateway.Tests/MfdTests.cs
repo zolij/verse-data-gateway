@@ -514,14 +514,173 @@ public sealed class MfdTests
         http.DefaultRequestHeaders.Add("Origin", test.Origin);
         http.DefaultRequestHeaders.Authorization = new("Bearer", await test.Pair());
 
+        test.Store.Disconnected();
         using var catalog = await http.GetAsync("/api/mfd/actions", test.Token);
         catalog.EnsureSuccessStatusCode();
         Assert.Equal("Bearer " + passphrase, gameState.CatalogAuthorization);
 
+        test.Store.StartStream();
         using var trigger = await http.PostAsJsonAsync("/api/mfd/actions/trigger",
             new { action_name = "v_lights_on" }, test.Token);
         trigger.EnsureSuccessStatusCode();
         Assert.Equal("Bearer " + passphrase, gameState.TriggerAuthorization);
+    }
+
+    [Fact]
+    public async Task RejectedTelemetryPassphraseStopsMfdCatalogRetriesUntilRestart()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        var gameState = new ActionGameState { RequiredPassphrase = "correct" };
+        builder.Services.AddSingleton(gameState);
+        await using var game = builder.Build();
+        game.MapGrpcService<ActionGame>();
+        await game.StartAsync();
+        var addresses = game.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var gamePort = new Uri(Assert.Single(addresses.Addresses)).Port;
+        await using var test = await MfdTestServer.Start(["vehicle.state.lights_enabled"], gamePort, "wrong");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(test.Token);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new GameTelemetryReader(gamePort, "wrong");
+        var run = reader.RunAsync([], _ => { }, stop.Token, () =>
+        {
+            test.Store.Disconnected();
+            disconnected.TrySetResult();
+        }, test.Store.StartStream, authenticationFailed: test.Store.GameAuthentication.Reject);
+        try
+        {
+            await disconnected.Task.WaitAsync(test.Token);
+            using var http = new HttpClient { BaseAddress = new Uri(test.Origin) };
+            http.DefaultRequestHeaders.Add("Origin", test.Origin);
+            http.DefaultRequestHeaders.Authorization = new("Bearer", await test.Pair());
+            for (var i = 0; i < 2; i++)
+            {
+                using var catalog = await http.GetAsync("/api/mfd/actions", test.Token);
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, catalog.StatusCode);
+                Assert.Contains("authentication failed", await catalog.Content.ReadAsStringAsync(test.Token));
+            }
+            using var trigger = await http.PostAsJsonAsync("/api/mfd/actions/trigger",
+                new { action_name = "v_lights_on" }, test.Token);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, trigger.StatusCode);
+            Assert.Equal(0, Volatile.Read(ref gameState.CatalogCalls));
+            Assert.Empty(gameState.Requests);
+            using var library = await http.GetAsync("/api/mfd/action-library", test.Token);
+            library.EnsureSuccessStatusCode();
+
+            await using var restarted = await MfdTestServer.Start(["vehicle.state.lights_enabled"], gamePort, "correct");
+            restarted.Store.StartStream();
+            using var next = new HttpClient { BaseAddress = new Uri(restarted.Origin) };
+            next.DefaultRequestHeaders.Add("Origin", restarted.Origin);
+            next.DefaultRequestHeaders.Authorization = new("Bearer", await restarted.Pair());
+            using var catalogAfterRestart = await next.GetAsync("/api/mfd/actions", test.Token);
+            catalogAfterRestart.EnsureSuccessStatusCode();
+            using var triggerAfterRestart = await next.PostAsJsonAsync("/api/mfd/actions/trigger",
+                new { action_name = "v_lights_on" }, test.Token);
+            triggerAfterRestart.EnsureSuccessStatusCode();
+            Assert.Single(gameState.Requests);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await run; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectedActionRpcStopsFurtherGameCalls(bool rejectTrigger)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        var gameState = new ActionGameState
+        {
+            RequiredPassphrase = rejectTrigger ? "wrong" : "correct",
+            RejectTrigger = rejectTrigger
+        };
+        builder.Services.AddSingleton(gameState);
+        await using var game = builder.Build();
+        game.MapGrpcService<ActionGame>();
+        await game.StartAsync();
+        var addresses = game.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var gamePort = new Uri(Assert.Single(addresses.Addresses)).Port;
+        await using var test = await MfdTestServer.Start(["vehicle.state.lights_enabled"], gamePort, "wrong");
+        test.Store.StartStream();
+        using var http = new HttpClient { BaseAddress = new Uri(test.Origin) };
+        http.DefaultRequestHeaders.Add("Origin", test.Origin);
+        http.DefaultRequestHeaders.Authorization = new("Bearer", await test.Pair());
+
+        using var first = rejectTrigger
+            ? await http.PostAsJsonAsync("/api/mfd/actions/trigger", new { action_name = "v_lights_on" }, test.Token)
+            : await http.GetAsync("/api/mfd/actions", test.Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, first.StatusCode);
+        using var retry = await http.GetAsync("/api/mfd/actions", test.Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, retry.StatusCode);
+        using var trigger = await http.PostAsJsonAsync("/api/mfd/actions/trigger",
+            new { action_name = "v_lights_on" }, test.Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, trigger.StatusCode);
+        Assert.Equal(1, Volatile.Read(ref gameState.CatalogCalls));
+        Assert.Equal(rejectTrigger ? 1 : 0, Volatile.Read(ref gameState.TriggerCalls));
+        Assert.Empty(gameState.Requests);
+    }
+
+    [Fact]
+    public async Task StreamRejectionDuringCatalogPreventsTriggerDispatch()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gameState = new ActionGameState { CatalogEntered = entered, CatalogRelease = release };
+        builder.Services.AddSingleton(gameState);
+        await using var game = builder.Build();
+        game.MapGrpcService<ActionGame>();
+        await game.StartAsync();
+        var addresses = game.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var gamePort = new Uri(Assert.Single(addresses.Addresses)).Port;
+        await using var test = await MfdTestServer.Start(["vehicle.state.lights_enabled"], gamePort);
+        test.Store.StartStream();
+        using var http = new HttpClient { BaseAddress = new Uri(test.Origin) };
+        http.DefaultRequestHeaders.Add("Origin", test.Origin);
+        http.DefaultRequestHeaders.Authorization = new("Bearer", await test.Pair());
+
+        try
+        {
+            var trigger = http.PostAsJsonAsync("/api/mfd/actions/trigger",
+                new { action_name = "v_lights_on" }, test.Token);
+            await entered.Task.WaitAsync(test.Token);
+            test.Store.GameAuthentication.Reject();
+            test.Store.Disconnected();
+            release.TrySetResult();
+            using var response = await trigger;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Equal(1, Volatile.Read(ref gameState.CatalogCalls));
+            Assert.Equal(0, Volatile.Read(ref gameState.TriggerCalls));
+
+            var fresh = new MfdSnapshotStore(["vehicle.state.lights_enabled"]);
+            fresh.StartStream();
+            using var actions = new MfdActions(gamePort, fresh);
+            await Assert.ThrowsAsync<GameTelemetryAuthenticationRejectedException>(() =>
+                actions.TriggerAsync("v_lights_on", null, dispatch =>
+                {
+                    fresh.GameAuthentication.Reject();
+                    dispatch();
+                    return true;
+                }, test.Token));
+            Assert.Equal(2, Volatile.Read(ref gameState.CatalogCalls));
+            Assert.Equal(0, Volatile.Read(ref gameState.TriggerCalls));
+        }
+        finally { release.TrySetResult(); }
     }
 
     [Theory]
@@ -626,8 +785,11 @@ public sealed class MfdTests
         public TaskCompletionSource? CatalogEntered { get; set; }
         public TaskCompletionSource? CatalogRelease { get; set; }
         public int CatalogCalls;
+        public int TriggerCalls;
         public string? CatalogAuthorization { get; set; }
         public string? TriggerAuthorization { get; set; }
+        public string? RequiredPassphrase { get; init; }
+        public bool RejectTrigger { get; init; }
     }
 
     [Fact]
@@ -758,10 +920,26 @@ public sealed class MfdTests
 
     public sealed class ActionGame(ActionGameState state) : GameTelemetryService.GameTelemetryServiceBase
     {
+        private void CheckAuthorization(ServerCallContext context)
+        {
+            if (state.RequiredPassphrase is not null &&
+                context.RequestHeaders.FirstOrDefault(header => header.Key == "authorization")?.Value !=
+                "Bearer " + state.RequiredPassphrase)
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "Authentication failed"));
+        }
+
+        public override async Task TelemetryStream(TelemetryStreamRequest request,
+            IServerStreamWriter<TelemetryStreamResponse> responseStream, ServerCallContext context)
+        {
+            CheckAuthorization(context);
+            await Task.Delay(Timeout.Infinite, context.CancellationToken);
+        }
+
         public override async Task<ListTriggerableActionsResponse> ListTriggerableActions(
             ListTriggerableActionsRequest request, ServerCallContext context)
         {
             Interlocked.Increment(ref state.CatalogCalls);
+            CheckAuthorization(context);
             state.CatalogAuthorization = context.RequestHeaders
                 .FirstOrDefault(header => header.Key == "authorization")?.Value;
             var release = state.CatalogRelease;
@@ -782,6 +960,10 @@ public sealed class MfdTests
         public override Task<TriggerGameActionResponse> TriggerGameAction(
             TriggerGameActionRequest request, ServerCallContext context)
         {
+            Interlocked.Increment(ref state.TriggerCalls);
+            CheckAuthorization(context);
+            if (state.RejectTrigger)
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "Authentication failed"));
             state.TriggerAuthorization = context.RequestHeaders
                 .FirstOrDefault(header => header.Key == "authorization")?.Value;
             state.Requests.Enqueue(request.Clone());

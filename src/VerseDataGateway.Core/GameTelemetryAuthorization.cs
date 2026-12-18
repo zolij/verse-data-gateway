@@ -24,3 +24,31 @@ public static class GameTelemetryAuthorization
                 $"Game telemetry passphrase must contain at most {MaxPassphraseLength} printable ASCII characters.");
     }
 }
+
+internal sealed class GameTelemetryAuthenticationState
+{
+    private readonly object gate = new();
+    private bool rejected;
+
+    internal void Reject()
+    {
+        lock (gate) rejected = true;
+    }
+
+    internal void ThrowIfRejected()
+    {
+        lock (gate)
+            if (rejected) throw new GameTelemetryAuthenticationRejectedException();
+    }
+
+    internal T StartCall<T>(Func<T> start)
+    {
+        lock (gate)
+        {
+            if (rejected) throw new GameTelemetryAuthenticationRejectedException();
+            return start();
+        }
+    }
+}
+
+internal sealed class GameTelemetryAuthenticationRejectedException : Exception;

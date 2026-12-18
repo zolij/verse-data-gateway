@@ -28,8 +28,9 @@ The warning does not by itself prove why the frame stopped changing.
 The game sends tracked contract details once per revision. Selected details
 are retained until the next details arrive or tracking ends; details from an
 earlier revision are marked last known while the new revision is pending.
-When authentication fails, the gateway does not repeatedly send the rejected
-passphrase; update the setting and restart collection.
+When authentication fails, MFD live-action requests stop sending the rejected
+passphrase and report the failure; the offline action library remains available.
+Update the setting and restart collection to try again.
 
 An earlier descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
 `13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions

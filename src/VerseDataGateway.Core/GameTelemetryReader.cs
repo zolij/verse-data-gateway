@@ -27,7 +27,8 @@ public sealed class GameTelemetryReader(int port, string gamePassphrase = "", Ti
     public async Task RunAsync(IReadOnlyList<Action<Sc.Game.Telemetry.V1.TelemetryStreamResponse>> sinks,
         Action<string> status, CancellationToken cancellationToken, Action? disconnected = null,
         Action? streamStarted = null,
-        Action<TelemetryStreamResponse, ReadOnlyMemory<byte>>? rawSink = null)
+        Action<TelemetryStreamResponse, ReadOnlyMemory<byte>>? rawSink = null,
+        Action? authenticationFailed = null)
     {
         if (port is < 1024 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
         var delay = 1;
@@ -60,6 +61,7 @@ public sealed class GameTelemetryReader(int port, string gamePassphrase = "", Ti
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
             {
+                authenticationFailed?.Invoke();
                 status("Game authentication failed; check the telemetry passphrase");
                 disconnected?.Invoke();
                 try { await Task.Delay(Timeout.Infinite, cancellationToken); }
