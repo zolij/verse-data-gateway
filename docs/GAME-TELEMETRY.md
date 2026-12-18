@@ -30,9 +30,14 @@ The log records `sc.game.telemetry.v1.GameTelemetryService` registered at
 `127.0.0.1:29420` with one gRPC service configured. It also reports a
 game-telemetry passphrase being generated and the local services server being
 used. This confirms the game-side service is configured, unlike the earlier
-2026-11-26 log. The repository schema has not been descriptor-checked against
-`5.0.205.26720`. The stream and action observations below are runtime checks,
-not schema verification.
+2026-11-26 log. On 2026-12-18, the embedded descriptors in that build's
+`Bin64/StarCitizen.exe` were compared with the repository descriptors.
+Packages, syntax, dependencies, message and enum names, field names, numbers,
+types, labels, presence and oneofs, reserved ranges and names, enum values,
+and service methods and streaming flags matched. The descriptors are not
+byte-for-byte identical: declaration order and method-option presence differ.
+This comparison does not establish runtime semantics or compatibility with
+other builds.
 
 On 2026-12-18, calls to both `TelemetryStream` and `ListTriggerableActions`
 without authorization returned gRPC `UNAUTHENTICATED`. The service requires
@@ -53,9 +58,26 @@ was rejected.
 With the vehicle lights initially off, the paired MFD sent `v_lights_on` and
 the game returned `OK`; telemetry then reported the lights on. The test sent
 `v_lights_off` to restore the initial state, received `OK`, and observed the
-lights off again in telemetry. No other live actions were sent during this
-check. These observations apply only to that PTU session; they do not establish
-that every action is enabled or verify the current executable's descriptors.
+lights off again in telemetry.
+
+A subsequent paired-MFD test attempted all 190 advertised actions other than
+`v_self_destruct`. It included pilot-seat and on-foot contexts, scanning mode,
+SCM flight and 500 ms holds for each of the five holdable actions. Across 401
+requests, including retries in different contexts, all MFD responses had HTTP
+status 200. At least one game response was `OK` for 168 distinct actions; the
+other 22 returned `MAP_INACTIVE`: six mining and 16 salvage actions. An
+appropriately equipped mining or salvage vehicle was not available for
+follow-up. Five speed-limiter actions initially returned `FILTERED`, then
+returned `OK` in flight. All five holdable actions returned `OK` for a 500 ms
+hold in at least one context.
+
+Telemetry changed for mapped fields after 24 distinct actions. The emergency
+exit returned `OK` and the actor was subsequently observed on foot. Ejection
+also returned `OK`, but a later observation still showed the actor seated as
+pilot, so its physical effect was not confirmed. These are observations from
+one session: game responses do not prove that every action had a visible
+effect, and telemetry changes can be time-correlated rather than caused by an
+action. `v_self_destruct` was not sent.
 
 ## Five-minute stream observation
 
