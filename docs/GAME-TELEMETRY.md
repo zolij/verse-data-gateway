@@ -30,11 +30,27 @@ The log records `sc.game.telemetry.v1.GameTelemetryService` registered at
 `127.0.0.1:29420` with one gRPC service configured. It also reports a
 game-telemetry passphrase being generated and the local services server being
 used. This confirms the game-side service is configured, unlike the earlier
-2026-11-26 log; it does not establish that a client stream or either action RPC
-succeeds. The repository schema has not been descriptor-checked against
-`5.0.205.26720`, and its runtime action catalogue has not been observed on that
-build. The stream and action observations below remain specific to the stated
-`5.0.202.10025` session.
+2026-11-26 log. The repository schema has not been descriptor-checked against
+`5.0.205.26720`. The stream and action observations below are runtime checks,
+not schema verification.
+
+On 2026-12-18, calls to both `TelemetryStream` and `ListTriggerableActions`
+without authorization returned gRPC `UNAUTHENTICATED`. The service requires
+`authorization: Bearer <passphrase>`. The gateway protects the configured
+passphrase for the current Windows user and sends it only to the local game
+service. Game-control calls also depend on
+`server.game.telemetry.trigger.actions.enabled`.
+
+## Authenticated live check
+
+On 2026-12-18, a read-only gRPC client using the configured passphrase received
+77 telemetry frames in four seconds. The first frame contained `header`,
+`vehicle`, `weapons`, `actor` and `game`. The updated gateway telemetry reader
+also connected and decoded a header using the configured passphrase. The MFD
+action client successfully read and validated a catalogue of 191 actions. No
+`TriggerGameAction` request was sent. These checks verify the stream and action
+catalogue for that PTU session; they do not establish that every action is
+enabled or verify the current executable's protobuf descriptors.
 
 ## Five-minute stream observation
 
@@ -161,11 +177,12 @@ dotnet run --project tools/TelemetryDebug -- 29420 vehicle
 The optional arguments are the game gRPC port (default `29420`) and a section
 filter: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`,
 `turret` or `game`.
-The tool
-connects directly to `127.0.0.1`, independently of the gateway and its MFD
-field selection. It requires the .NET SDK and the game's telemetry service to
-be enabled; see [setup](../README.md#windows-quick-start). Stop with Ctrl+C.
-It is a development tool, not bundled in the application.
+When authentication is required, set `VERSE_DATA_GATEWAY_GAME_PASSPHRASE` in
+the tool's environment; the passphrase is deliberately not accepted as a
+command-line argument. The tool connects directly to `127.0.0.1`, independently
+of the gateway and its MFD field selection. It requires the .NET SDK and the
+game's telemetry service to be enabled; see [setup](../README.md#windows-quick-start).
+Stop with Ctrl+C. It is a development tool, not bundled in the application.
 
 The display refreshes once per second and retains the most recent message for
 each section, with its receive age. A newer section replaces the entire previous

@@ -99,7 +99,10 @@ end-to-end telemetry or control compatibility.
 3. Open **Settings** in the dashboard. Under **Local MFD**, choose a network
    interface and port on a trusted network and enable local MFD access. The
    default MFD port is `29421`. Under **MFD fields**, select the values to share.
-   Check the game port under **Game**, then apply the settings.
+   Under **Game**, set the game port and enter the telemetry passphrase when
+   the PTU requires authentication. It is protected for the current Windows
+   account and used for both telemetry and game-control requests. Apply the
+   settings.
 4. Choose **Start collection** explicitly. Open the dashboard's browser URL on
    a phone or tablet on the same network. Create a pairing code and scan its QR
    code with the phone camera, or enter the one-use code in the browser. Scanning
@@ -293,8 +296,9 @@ The default choice is enabled; clear **Send application usage statistics**
 in the installer, select **No** at first launch, or turn it off in
 Settings > Privacy to disable it. When enabled, it sends
 a random installation ID, app version and collection-running state to the
-project's Cloudflare-hosted usage service. No game telemetry, receiver URL or
-API key is included. Cloudflare sees network metadata, including IP addresses.
+project's Cloudflare-hosted usage service. No game telemetry, receiver URL,
+API key or game telemetry passphrase is included. Cloudflare sees network
+metadata, including IP addresses.
 See [usage statistics](docs/USAGE-STATISTICS.md) for retention, limitations and
 operator setup.
 

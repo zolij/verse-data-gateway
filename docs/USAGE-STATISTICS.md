@@ -16,8 +16,9 @@ startup, when collection starts, and approximately every six hours while the app
 is running. A running collection process does not guarantee a game connection.
 Smoke and installer tests do not send reports.
 
-No game telemetry, player name, receiver address, API key, or hardware ID is
-included in the event. The ID is pseudonymous, not anonymous. Cloudflare
+No game telemetry, player name, receiver address, API key, game telemetry
+passphrase, or hardware ID is included in the event. The ID is pseudonymous,
+not anonymous. Cloudflare
 processes requests and can see network metadata including the IP address;
 its own logging, security and retention settings must also be considered.
 The Worker uses the address for rate limiting, but does not intentionally store
