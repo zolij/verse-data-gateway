@@ -38,11 +38,43 @@ const MfdWorkspace = (() => {
     ] },
     { label: "Actor vitals", field: "actor.vitals.health.current", actions: [], fields: [
       ["actor.vitals.health.current", "Health"],
-      ["actor.vitals.oxygen.current", "Oxygen"],
+      ["actor.vitals.oxygen.current", "Blood oxygen"],
       ["actor.vitals.hunger.current", "Hunger"],
-      ["actor.vitals.thirst.current", "Thirst"],
+      ["actor.vitals.thirst.current", "Hydration"],
       ["actor.vitals.body_temperature.current", "Temperature (C)"],
       ["actor.vitals.heart_rate", "Heart rate (bpm)"]
+    ] },
+    { label: "Fuel reserves", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
+      ["vehicle.state.flight.instruments.hydrogen_fuel", "Hydrogen"],
+      ["vehicle.state.flight.instruments.quantum_fuel", "Quantum"]
+    ] },
+    { label: "Vehicle condition", field: "vehicle.state.health", actions: [], fields: [
+      ["vehicle.state.health", "Hull and items"],
+      ["vehicle.state.shields.level", "Shield level"],
+      ["vehicle.state.shields.faces", "Shield faces", "list"]
+    ] },
+    { label: "Flight instruments", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
+      ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
+      ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
+      ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
+      ["vehicle.state.flight.instruments.vertical_speed_indicator", "Vertical speed (m/s)"],
+      ["vehicle.state.flight.instruments.heading", "Heading (degrees)"],
+      ["vehicle.state.flight.instruments.g_meter.current", "G-force"],
+      ["vehicle.state.flight.instruments.g_meter.max", "Peak G-force"]
+    ] },
+    { label: "Actor environment", field: "actor.environment.external_temperature", actions: [], fields: [
+      ["actor.environment.external_temperature", "External temperature (C)"],
+      ["actor.environment.ambient_radiation_rate", "Radiation rate"],
+      ["actor.environment.breathable_atmosphere", "Breathable atmosphere"],
+      ["actor.vitals.gravity", "Gravity (G)"],
+      ["actor.vitals.pressure", "Pressure (atm)"]
+    ] },
+    { label: "Tracked contract", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
+      ["actor.state.tracked_contract.details.title", "Contract"],
+      ["actor.state.tracked_contract.details.giver_name", "Giver"],
+      ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
+      ["actor.state.tracked_contract.details.objectives_completed", "Completed"],
+      ["actor.state.tracked_contract.details.objectives_total", "Total"]
     ] }
   ];
   const presetActionLabels = {
@@ -796,7 +828,7 @@ const MfdWorkspace = (() => {
         const fields = preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
           preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
         const group = { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
-          ...fields.map(([field, name]) => ({ ...base(), field, label: name, widget: "value" })),
+          ...fields.map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
           ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
         ] };
         page().tiles.push(group);

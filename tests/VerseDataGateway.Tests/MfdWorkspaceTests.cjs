@@ -40,7 +40,7 @@ const profile = revision => ({
   ]
 });
 
-async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false } = {}) {
+async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [] } = {}) {
   const elements = new Map();
   function element() {
     const queries = new Map();
@@ -91,6 +91,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       "vehicle.state.power.weapons", "vehicle.state.power.shield_emitters", "vehicle.state.power.engines"]
       .map(path => ({ path, repeated: false, numeric: false, type: path.endsWith(".gear") || path.endsWith(".mode") ? "enum" : "bool" }))
   ] : [];
+  fields.push(...extraFields);
   if (withContract) {
     const field = "actor.state.tracked_contract.details.title";
     fields.push({ path: field, repeated: false, numeric: false, type: "string" });
@@ -484,7 +485,46 @@ test("SDK telemetry templates add only editable fields without triggering action
       "actor.vitals.thirst.current", "actor.vitals.body_temperature.current", "actor.vitals.heart_rate"]
   ]);
   assert.ok(groups.every(group => group.components.every(item => item.widget === "value" && item.format === "auto")));
+  assert.deepEqual(groups[2].components.map(item => item.label),
+    ["Health", "Blood oxygen", "Hunger", "Hydration", "Temperature (C)", "Heart rate (bpm)"]);
   assert.deepEqual(view.actionRequests, []);
+});
+
+test("SDK monitoring templates create editable fields and a shield face list", async () => {
+  const facePath = "vehicle.state.shields.faces";
+  const view = await fixture({ withAction: true, extraFields: [
+    { path: facePath, repeated: true, numeric: true, type: "float", display_format: "percent_fraction" }
+  ] });
+  await view.element("edit-profile").click();
+  for (const name of ["Fuel reserves", "Vehicle condition", "Flight instruments", "Actor environment", "Tracked contract"]) {
+    const preset = view.element("preset-results").children.find(item => item.children[0]?.textContent === name);
+    assert.ok(preset, name);
+    preset.click();
+  }
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.components.map(item => [item.field, item.widget])), [
+    [["vehicle.state.flight.instruments.hydrogen_fuel", "value"], ["vehicle.state.flight.instruments.quantum_fuel", "value"]],
+    [["vehicle.state.health", "value"], ["vehicle.state.shields.level", "value"], [facePath, "list"]],
+    [["vehicle.state.flight.instruments.speed", "value"], ["vehicle.state.flight.instruments.altitude", "value"],
+      ["vehicle.state.flight.instruments.radar_altitude", "value"], ["vehicle.state.flight.instruments.vertical_speed_indicator", "value"],
+      ["vehicle.state.flight.instruments.heading", "value"], ["vehicle.state.flight.instruments.g_meter.current", "value"],
+      ["vehicle.state.flight.instruments.g_meter.max", "value"]],
+    [["actor.environment.external_temperature", "value"], ["actor.environment.ambient_radiation_rate", "value"],
+      ["actor.environment.breathable_atmosphere", "value"], ["actor.vitals.gravity", "value"], ["actor.vitals.pressure", "value"]],
+    [["actor.state.tracked_contract.details.title", "value"], ["actor.state.tracked_contract.details.giver_name", "value"],
+      ["actor.state.tracked_contract.details.current_objective.text", "value"],
+      ["actor.state.tracked_contract.details.objectives_completed", "value"], ["actor.state.tracked_contract.details.objectives_total", "value"]]
+  ]);
+  assert.ok(groups.every(group => group.components.every(item => item.format === "auto")));
+  assert.deepEqual(view.actionRequests, []);
+  const card = view.element("custom-cards").children[2].children[1].children[2];
+  view.workspace.paint({ selected_fields: [facePath], fields: {
+    [facePath]: { value: [0.75, 0.5], age_ms: 0, last_known: false }
+  } }, true, 0, () => "now");
+  assert.deepEqual(card.children[1].children.map(item => item.textContent), ["75%", "50%"]);
+  view.workspace.paint({ selected_fields: [], fields: {} }, true, 0, () => "now");
+  assert.equal(card.children[1].textContent, "Not selected");
 });
 
 test("contract details remain current while their revision is confirmed by fresh frames", async () => {
