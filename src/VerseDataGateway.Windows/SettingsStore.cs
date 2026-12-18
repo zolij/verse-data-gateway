@@ -12,7 +12,7 @@ public sealed class SettingsStore(string? directory = null)
     private readonly string root = directory ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VerseDataGateway");
 
-    public (GatewayOptions Options, string Key) Load()
+    public (GatewayOptions Options, string Key, string GamePassphrase) Load()
     {
         var path = Path.Combine(root, "settings.json");
         var options = File.Exists(path)
@@ -20,24 +20,38 @@ public sealed class SettingsStore(string? directory = null)
                 ?? throw new JsonException("Settings cannot be null.")
             : new GatewayOptions();
         options.Validate(requireDestination: false);
-        var keyPath = Path.Combine(root, "api-key.bin");
-        if (!File.Exists(keyPath)) return (options, "");
-        var clear = ProtectedData.Unprotect(File.ReadAllBytes(keyPath), null, DataProtectionScope.CurrentUser);
-        try { return (options, Encoding.UTF8.GetString(clear)); }
-        finally { CryptographicOperations.ZeroMemory(clear); }
+        var key = LoadSecret(Path.Combine(root, "api-key.bin"));
+        var gamePassphrase = LoadSecret(Path.Combine(root, "game-telemetry-passphrase.bin"));
+        GameTelemetryAuthorization.Validate(gamePassphrase);
+        return (options, key, gamePassphrase);
     }
 
-    public void Save(GatewayOptions options, string key)
+    public void Save(GatewayOptions options, string key, string gamePassphrase)
     {
         options.Validate(requireDestination: false);
         if (key.Any(char.IsControl)) throw new ArgumentException("API key cannot contain control characters.");
+        GameTelemetryAuthorization.Validate(gamePassphrase);
         Directory.CreateDirectory(root);
-        var clear = Encoding.UTF8.GetBytes(key);
+        SaveSecret(Path.Combine(root, "api-key.bin"), key);
+        SaveSecret(Path.Combine(root, "game-telemetry-passphrase.bin"), gamePassphrase);
+        AtomicWrite(Path.Combine(root, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(options, WireJson.Options));
+    }
+
+    private static string LoadSecret(string path)
+    {
+        if (!File.Exists(path)) return "";
+        var clear = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
+        try { return Encoding.UTF8.GetString(clear); }
+        finally { CryptographicOperations.ZeroMemory(clear); }
+    }
+
+    private static void SaveSecret(string path, string value)
+    {
+        var clear = Encoding.UTF8.GetBytes(value);
         try
         {
-            var protectedKey = ProtectedData.Protect(clear, null, DataProtectionScope.CurrentUser);
-            AtomicWrite(Path.Combine(root, "api-key.bin"), protectedKey);
-            AtomicWrite(Path.Combine(root, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(options, WireJson.Options));
+            var protectedValue = ProtectedData.Protect(clear, null, DataProtectionScope.CurrentUser);
+            AtomicWrite(path, protectedValue);
         }
         finally { CryptographicOperations.ZeroMemory(clear); }
     }

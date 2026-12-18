@@ -31,6 +31,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly DashboardForm statusWindow = new();
     private GatewayOptions options;
     private string key;
+    private string gamePassphrase;
     private GatewayRuntime? runtime;
     private CancellationTokenSource? stop;
     private Task? running;
@@ -46,12 +47,12 @@ internal sealed class TrayContext : ApplicationContext
         this.smokeTest = smokeTest;
         usageReporter = new UsageReporter(usageClient, usageIdentity, UsageReporter.Endpoint);
         store = settingsStore ?? new SettingsStore();
-        (options, key) = store.Load();
+        (options, key, gamePassphrase) = store.Load();
         var installationUsageChoice = smokeTest ? null : InstallationChoiceFile.Read(InstallationChoiceFile.DefaultPath);
         if (installationUsageChoice.HasValue)
         {
             options = InstallationUsageChoice.Apply(options, installationUsageChoice.Value);
-            store.Save(options, key);
+            store.Save(options, key, gamePassphrase);
             File.Delete(InstallationChoiceFile.DefaultPath);
         }
         else if (!smokeTest && !options.UsageNoticeShown)
@@ -59,12 +60,12 @@ internal sealed class TrayContext : ApplicationContext
             var enabled = MessageBox.Show(
                 "This application sends usage statistics to the project service hosted by Cloudflare: " +
                 "a random installation ID, application version and whether collection is running. " +
-                "No game data, receiver URL or API key is sent. Cloudflare can see your IP address. " +
+                "No game data, receiver URL, API key or game telemetry passphrase is sent. Cloudflare can see your IP address. " +
                 "Records become eligible for hourly cleanup after 30 days.\n\n" +
                 "Send usage statistics? You can change this later in Settings > Privacy.",
                 ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes;
             options = options with { UsageStatisticsEnabled = enabled, UsageNoticeShown = true };
-            store.Save(options, key);
+            store.Save(options, key, gamePassphrase);
         }
         if (!smokeTest && !options.UsageStatisticsEnabled)
         {
@@ -173,6 +174,7 @@ internal sealed class TrayContext : ApplicationContext
         try
         {
             options.Validate();
+            GameTelemetryAuthorization.Validate(gamePassphrase);
             if (options.RemoteConfigured && (string.IsNullOrWhiteSpace(key) || key.Any(char.IsControl)))
                 throw new ArgumentException("Configure an API key in Settings first.");
             error = null;
@@ -180,7 +182,8 @@ internal sealed class TrayContext : ApplicationContext
             stop = new();
             var activeRuntime = runtime;
             var token = stop.Token;
-            running = Observe(Task.Run(() => activeRuntime.RunAsync(options, key, token)));
+            running = Observe(Task.Run(() => activeRuntime.RunAsync(options, key, token,
+                gamePassphrase: gamePassphrase)));
             RequestUsageReport(true);
         }
         catch (ArgumentException ex) { MessageBox.Show(ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
@@ -224,17 +227,18 @@ internal sealed class TrayContext : ApplicationContext
         busy = true;
         try
         {
-            using var form = new SettingsForm(options, key, running is not null);
+            using var form = new SettingsForm(options, key, gamePassphrase, running is not null);
             if (form.ShowDialog(statusWindow.Visible ? statusWindow : null) != DialogResult.OK) return;
             await Stop();
             var saved = false;
             try
             {
                 var previousUsageEnabled = options.UsageStatisticsEnabled;
-                store.Save(form.Options, form.ApiKey);
+                store.Save(form.Options, form.ApiKey, form.GamePassphrase);
                 saved = true;
                 options = form.Options;
                 key = form.ApiKey;
+                gamePassphrase = form.GamePassphrase;
                 error = null;
                 updateStatus = "Not checked";
                 if (!smokeTest && previousUsageEnabled && !options.UsageStatisticsEnabled)

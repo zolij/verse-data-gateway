@@ -51,7 +51,7 @@ public sealed partial class MfdServer : IAsyncDisposable
 
     public MfdServer(IPAddress address, int port, MfdSnapshotStore snapshot, string assetRoot,
         MfdProfileStore? profiles = null, MfdDeviceStore? deviceStore = null, int? gamePort = null,
-        MfdActionLibrary? actionLibrary = null)
+        MfdActionLibrary? actionLibrary = null, string gamePassphrase = "")
     {
         this.address = address;
         this.port = port;
@@ -61,7 +61,7 @@ public sealed partial class MfdServer : IAsyncDisposable
         this.profiles = profiles ?? new MfdProfileStore(dataDirectory);
         this.deviceStore = deviceStore ?? new MfdDeviceStore(dataDirectory);
         this.actionLibrary = actionLibrary ?? new MfdActionLibrary(dataDirectory);
-        actions = gamePort is { } selectedPort ? new MfdActions(selectedPort, snapshot) : null;
+        actions = gamePort is { } selectedPort ? new MfdActions(selectedPort, snapshot, gamePassphrase) : null;
         foreach (var device in this.deviceStore.List())
             approved[device.Id] = device;
         this.assetRoot = assetRoot;

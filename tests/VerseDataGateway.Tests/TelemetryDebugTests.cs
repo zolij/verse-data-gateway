@@ -87,6 +87,8 @@ public sealed class TelemetryDebugTests
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
             listen => listen.Protocols = HttpProtocols.Http2));
         builder.Services.AddGrpc();
+        var game = new DebugGame();
+        builder.Services.AddSingleton(game);
         await using var app = builder.Build();
         app.MapGrpcService<DebugGame>();
         await app.StartAsync(stop.Token);
@@ -94,7 +96,7 @@ public sealed class TelemetryDebugTests
         var port = new Uri(Assert.Single(addresses.Addresses)).Port;
         var view = new TelemetryDebugView();
         var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var reader = new GameTelemetryReader(port);
+        var reader = new GameTelemetryReader(port, "synthetic-game-passphrase");
         var task = reader.RunAsync([], view.SetStatus, stop.Token, view.Clear, view.Clear, (frame, payload) =>
         {
             view.Ingest(frame, payload);
@@ -104,6 +106,40 @@ public sealed class TelemetryDebugTests
         {
             await received.Task.WaitAsync(stop.Token);
             Assert.Contains("heart_rate=72", view.Render(DateTimeOffset.UtcNow));
+            Assert.Equal("Bearer synthetic-game-passphrase", game.Authorization);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await task; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Fact]
+    public async Task ReportsGameAuthenticationFailure()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
+            listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        builder.Services.AddSingleton(new DebugGame { RequireAuthorization = true });
+        await using var app = builder.Build();
+        app.MapGrpcService<DebugGame>();
+        await app.StartAsync(stop.Token);
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var port = new Uri(Assert.Single(addresses.Addresses)).Port;
+        var failure = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new GameTelemetryReader(port, "wrong-passphrase");
+        var task = reader.RunAsync([], status =>
+        {
+            if (status.Contains("authentication failed")) failure.TrySetResult(status);
+        }, stop.Token);
+        try
+        {
+            Assert.Contains("check the telemetry passphrase", await failure.Task.WaitAsync(stop.Token));
         }
         finally
         {
@@ -115,9 +151,15 @@ public sealed class TelemetryDebugTests
 
     public sealed class DebugGame : GameTelemetryService.GameTelemetryServiceBase
     {
+        public string? Authorization { get; private set; }
+        public bool RequireAuthorization { get; init; }
+
         public override async Task TelemetryStream(TelemetryStreamRequest request,
             IServerStreamWriter<TelemetryStreamResponse> responseStream, ServerCallContext context)
         {
+            Authorization = context.RequestHeaders.FirstOrDefault(header => header.Key == "authorization")?.Value;
+            if (RequireAuthorization && Authorization != "Bearer synthetic-game-passphrase")
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "Authentication failed"));
             await responseStream.WriteAsync(new() { Actor = new() { Vitals = new() { HeartRate = 72 } } });
             try { await Task.Delay(Timeout.Infinite, context.CancellationToken); }
             catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested) { }

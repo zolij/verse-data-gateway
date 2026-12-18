@@ -11,6 +11,12 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown interval = new() { Minimum = 1, Maximum = 300, Width = 120 };
     private readonly TextBox endpoint = new() { Dock = DockStyle.Fill, PlaceholderText = "wss://receiver.example/telemetry" };
     private readonly TextBox apiKey = new() { Dock = DockStyle.Fill, UseSystemPasswordChar = true };
+    private readonly TextBox gamePassphrase = new()
+    {
+        Dock = DockStyle.Fill,
+        UseSystemPasswordChar = true,
+        MaxLength = GameTelemetryAuthorization.MaxPassphraseLength
+    };
     private readonly TreeView fields = new() { Dock = DockStyle.Fill, CheckBoxes = true, HideSelection = false };
     private readonly TreeView mfdFields = new() { Dock = DockStyle.Fill, CheckBoxes = true, HideSelection = false };
     private readonly CheckBox remoteEnabled = new() { Text = "Enable remote upload", AutoSize = true };
@@ -23,8 +29,10 @@ internal sealed class SettingsForm : Form
 
     public GatewayOptions Options { get; private set; }
     public string ApiKey => apiKey.Text;
+    public string GamePassphrase => gamePassphrase.Text;
 
-    public SettingsForm(GatewayOptions options, string key, bool collectionRunning = false)
+    public SettingsForm(GatewayOptions options, string key, string telemetryPassphrase = "",
+        bool collectionRunning = false)
     {
         Options = options;
         Text = "Settings - " + TrayContext.ProductName;
@@ -35,6 +43,7 @@ internal sealed class SettingsForm : Form
         interval.Value = options.IntervalSeconds;
         endpoint.Text = options.Endpoint;
         apiKey.Text = key;
+        gamePassphrase.Text = telemetryPassphrase;
         remoteEnabled.Checked = options.RemoteEnabled;
         mfdEnabled.Checked = options.MfdEnabled;
         mfdPort.Value = options.MfdPort;
@@ -70,8 +79,9 @@ internal sealed class SettingsForm : Form
 
         var connection = CreatePage("Game");
         AddText(connection, "Game connection", true);
-        AddText(connection, "The game service is accessed on this PC. Paired MFD displays can trigger actions supported and enabled by the game. Collection starts only when you choose Start.");
+        AddText(connection, "The game service is accessed on this PC. Enter its passphrase when authentication is enabled. The passphrase is protected for this Windows account. Paired MFD displays can trigger actions supported and enabled by the game. Collection starts only when you choose Start.");
         AddRow(connection, "Game port", port);
+        AddRow(connection, "Telemetry passphrase", gamePassphrase);
         tabs.TabPages.Add(Page("Game", connection));
 
         var remote = CreatePage("Remote upload");
@@ -95,7 +105,7 @@ internal sealed class SettingsForm : Form
         var privacy = CreatePage("Privacy");
         AddText(privacy, "Usage statistics", true);
         privacy.Controls.Add(usageStatistics);
-        AddText(privacy, "When enabled, the application sends a random installation ID, application version and whether collection is running to the project usage service hosted by Cloudflare. No game telemetry, receiver URL or API key is sent.");
+        AddText(privacy, "When enabled, the application sends a random installation ID, application version and whether collection is running to the project usage service hosted by Cloudflare. No game telemetry, receiver URL, API key or game telemetry passphrase is sent.");
         AddText(privacy, "Cloudflare can see network metadata including your IP address. Usage records become eligible for hourly cleanup after 30 days. Disabling deletes the local ID and stops further reports; previously sent records remain until cleanup.");
         tabs.TabPages.Add(Page("Privacy", privacy));
 
@@ -118,6 +128,7 @@ internal sealed class SettingsForm : Form
                 };
                 next.Validate(requireDestination: false);
                 if (ApiKey.Any(char.IsControl)) throw new ArgumentException("API key cannot contain control characters.");
+                GameTelemetryAuthorization.Validate(GamePassphrase);
                 if (collectionRunning && MessageBox.Show(this,
                         "Applying settings stops collection, clears the remote queue, and disconnects local devices. Continue?",
                         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)

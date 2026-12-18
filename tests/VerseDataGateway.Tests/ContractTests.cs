@@ -28,6 +28,17 @@ public sealed class ContractTests
     }
 
     [Fact]
+    public void GameTelemetryPassphraseCreatesBearerMetadataAndRejectsUnsafeValues()
+    {
+        Assert.Null(GameTelemetryAuthorization.CreateHeaders(""));
+        Assert.Equal("Bearer synthetic-game-passphrase",
+            Assert.Single(GameTelemetryAuthorization.CreateHeaders("synthetic-game-passphrase")!).Value);
+        Assert.Throws<ArgumentException>(() => GameTelemetryAuthorization.CreateHeaders("bad\nvalue"));
+        Assert.Throws<ArgumentException>(() =>
+            GameTelemetryAuthorization.CreateHeaders(new string('x', GameTelemetryAuthorization.MaxPassphraseLength + 1)));
+    }
+
+    [Fact]
     public void SerializedBatchesAndAcksMatchPublishedSchema()
     {
         var store = new TelemetryAggregator(["actor.state.uec_balance", "actor.vitals.heart_rate"], Guid.NewGuid());
@@ -122,11 +133,22 @@ public sealed class ContractTests
         {
             var store = new SettingsStore(path);
             const string key = "synthetic-secret-for-dpapi-test";
+            const string gamePassphrase = "synthetic-game-passphrase";
             var options = new GatewayOptions { Endpoint = "wss://example.org/custom", Fields = ["actor.state.locomotion"] };
-            store.Save(options, key);
+            store.Save(options, key, gamePassphrase);
             Assert.Equal(key, store.Load().Key);
+            Assert.Equal(gamePassphrase, store.Load().GamePassphrase);
             Assert.DoesNotContain(key, File.ReadAllText(Path.Combine(path, "settings.json")));
+            Assert.DoesNotContain(gamePassphrase, File.ReadAllText(Path.Combine(path, "settings.json")));
             Assert.DoesNotContain(key, Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(path, "api-key.bin"))));
+            Assert.DoesNotContain(gamePassphrase,
+                Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(path, "game-telemetry-passphrase.bin"))));
+            File.Delete(Path.Combine(path, "game-telemetry-passphrase.bin"));
+            Assert.Equal("", store.Load().GamePassphrase);
+            store.Save(options, key, gamePassphrase);
+            File.WriteAllBytes(Path.Combine(path, "game-telemetry-passphrase.bin"), [1, 2, 3]);
+            Assert.Throws<CryptographicException>(() => store.Load());
+            File.Delete(Path.Combine(path, "game-telemetry-passphrase.bin"));
             File.WriteAllBytes(Path.Combine(path, "api-key.bin"), [1, 2, 3]);
             Assert.Throws<CryptographicException>(() => store.Load());
             File.Delete(Path.Combine(path, "api-key.bin"));

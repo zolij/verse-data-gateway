@@ -116,7 +116,10 @@ public sealed partial class MfdServer
         catch (RpcException ex)
         {
             logger?.LogWarning("Game action RPC failed: {StatusCode}", ex.StatusCode);
-            await ProfileError(context, 503, "game_unavailable", $"Game control unavailable ({ex.StatusCode}).");
+            var message = ex.StatusCode == StatusCode.Unauthenticated
+                ? "Game authentication failed. Check the telemetry passphrase in Settings > Game."
+                : $"Game control unavailable ({ex.StatusCode}).";
+            await ProfileError(context, 503, "game_unavailable", message);
         }
         catch (InvalidDataException ex)
         {

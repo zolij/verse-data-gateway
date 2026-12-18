@@ -11,10 +11,12 @@ if (args.Length > 2 || args.Length >= 1 && (!int.TryParse(args[0], out _) || int
 
 var port = args.Length == 0 ? 29420 : int.Parse(args[0]);
 var section = args.Length == 2 ? args[1] : null;
+var gamePassphrase = Environment.GetEnvironmentVariable("VERSE_DATA_GATEWAY_GAME_PASSPHRASE") ?? "";
+GameTelemetryAuthorization.Validate(gamePassphrase);
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 var view = new TelemetryDebugView();
-var reader = new GameTelemetryReader(port);
+var reader = new GameTelemetryReader(port, gamePassphrase);
 var task = reader.RunAsync([], view.SetStatus, stop.Token, view.Clear, view.Clear, view.Ingest);
 async Task Display()
 {

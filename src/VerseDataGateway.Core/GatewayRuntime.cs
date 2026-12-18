@@ -29,9 +29,10 @@ public sealed class GatewayRuntime
     }
 
     public async Task RunAsync(GatewayOptions options, string key, CancellationToken cancellationToken,
-        string? mfdAssetRoot = null)
+        string? mfdAssetRoot = null, string gamePassphrase = "")
     {
         options.Validate(requireDestination: true);
+        GameTelemetryAuthorization.Validate(gamePassphrase);
         var remoteEnabled = options.RemoteConfigured;
         if (remoteEnabled && (string.IsNullOrWhiteSpace(key) || key.Any(char.IsControl)))
             throw new ArgumentException("A valid API key is required.");
@@ -52,7 +53,7 @@ public sealed class GatewayRuntime
                 eventsDropped = batch.Loss.EventsDropped;
             }
         }
-        var reader = new GameTelemetryReader(options.GamePort);
+        var reader = new GameTelemetryReader(options.GamePort, gamePassphrase);
         var sender = remoteEnabled ? new WebSocketDelivery(new Uri(options.Endpoint), key, queue,
             TimeSpan.FromSeconds(options.IntervalSeconds),
             value => { lock (gate) delivery = value; },
@@ -122,7 +123,8 @@ public sealed class GatewayRuntime
             {
                 var address = System.Net.IPAddress.Parse(options.MfdAddress);
                 var assetRoot = mfdAssetRoot ?? Path.Combine(AppContext.BaseDirectory, "mfd");
-                mfdServer = new MfdServer(address, options.MfdPort, mfdSnapshot!, assetRoot, gamePort: options.GamePort);
+                mfdServer = new MfdServer(address, options.MfdPort, mfdSnapshot!, assetRoot,
+                    gamePort: options.GamePort, gamePassphrase: gamePassphrase);
                 await mfdServer.StartAsync(stop.Token);
                 lock (gate) mfd = "Listener active";
             }
