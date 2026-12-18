@@ -271,6 +271,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   };
 }
 
+function presetCard(view, name) {
+  const card = view.element("preset-results").children.find(item => item.children[0]?.children[0]?.textContent === name);
+  assert.ok(card, `Missing template: ${name}`);
+  return card;
+}
+
 test("action tile sends a bounded command only when online and reports acceptance", async () => {
   const view = await fixture({ withAction: true });
   const card = view.element("custom-cards").children[0];
@@ -411,7 +417,7 @@ test("the editor combines existing tiles and adds a field without triggering con
 test("the lights template includes the observed field and controls even if unselected", async () => {
   const view = await fixture({ withAction: true, gameUnavailable: true });
   await view.element("edit-profile").click();
-  const template = view.element("preset-results").children[1];
+  const template = presetCard(view, "Vehicle lights").children[0];
   assert.equal(template.children[0].textContent, "Vehicle lights");
   template.click();
   const preview = view.element("custom-cards").children[1].children[2].children;
@@ -432,8 +438,10 @@ test("all built-in templates render direct, descriptive controls", async () => {
     ["Toggle"], ["Cycle"],
     ["Toggle"], ["Toggle"], ["Toggle", "Toggle", "Toggle"]
   ];
+  const names = ["Vehicle lights", "Landing gear", "G-safe", "Coupled flight", "Master mode",
+    "Advanced HUD", "Flight light amplification", "System power"];
   for (let index = 0; index < expected.length; index++) {
-    view.element("preset-results").children[index + 1].click();
+    presetCard(view, names[index]).children[0].click();
     const group = view.element("custom-cards").children.at(-1);
     const components = group.children[2].children;
     assert.deepEqual(components.filter(item => item.dataset.widget === "action").map(item => item.children[0].textContent), expected[index]);
@@ -451,10 +459,54 @@ test("all built-in templates render direct, descriptive controls", async () => {
   assert.deepEqual(view.actionRequests, []);
 });
 
+test("template library explains every template and its shared field requirements", async () => {
+  const view = await fixture({ mappedAction: true, extraFields: [
+    { path: "actor.vitals.health.current", repeated: false, numeric: true },
+    { path: "actor.vitals.health.max", repeated: false, numeric: true }
+  ] });
+  await view.element("edit-profile").click();
+  const cards = view.element("preset-results").children.slice(1);
+  assert.equal(cards.length, 16);
+  for (const card of cards) {
+    assert.ok(card.children[0].children[1].textContent);
+    assert.match(card.children[0].children[2].textContent, /fields shared on PC/);
+    assert.ok(card.children[1].children[1].children.length);
+  }
+  assert.match(presetCard(view, "Advanced HUD").children[0].children[2].textContent, /^3 \/ 3 /);
+  assert.match(presetCard(view, "System power").children[0].children[2].textContent, /^4 \/ 4 /);
+  const vitals = presetCard(view, "Actor vitals");
+  assert.match(vitals.children[0].children[2].textContent, /^2 \/ 10 /);
+  const fields = vitals.children[1].children[1].children;
+  assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.health.max").children[0].textContent,
+    "Health maximum / Shared");
+  assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.oxygen.max").children[0].textContent,
+    "Blood oxygen maximum / Not shared");
+  const button = vitals.children[0];
+  button.click();
+  assert.equal(presetCard(view, "Actor vitals").children[0], button);
+  assert.match(view.element("workspace-message").textContent, /Added Actor vitals.*Save/);
+  assert.deepEqual(view.actionRequests, []);
+});
+
+test("template search includes special fields, descriptions and empty results", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  const search = view.element("field-search");
+  search.value = "advanced_hud_enabled_nav";
+  search.listeners.get("input")();
+  assert.ok(presetCard(view, "Advanced HUD"));
+  search.value = "blood oxygen maximum";
+  search.listeners.get("input")();
+  assert.ok(presetCard(view, "Actor vitals"));
+  search.value = "does-not-exist";
+  search.listeners.get("input")();
+  assert.equal(view.element("preset-results").children[1].textContent, "No matching templates.");
+});
+
 test("flight templates distinguish availability, activity and master mode spooling", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  for (const index of [3, 4, 5]) view.element("preset-results").children[index].click();
+  for (const name of ["G-safe", "Coupled flight", "Master mode"]) presetCard(view, name).children[0].click();
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
   assert.deepEqual(groups.map(group => group.components.filter(item => item.widget === "value")
@@ -471,7 +523,7 @@ test("flight templates distinguish availability, activity and master mode spooli
 test("SDK telemetry templates add only editable fields without triggering actions", async () => {
   const view = await fixture({ withAction: true });
   await view.element("edit-profile").click();
-  for (const index of [9, 10, 11]) view.element("preset-results").children[index].click();
+  for (const name of ["Quantum travel", "Thruster boost", "Actor vitals"]) presetCard(view, name).children[0].click();
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
   assert.deepEqual(groups.map(group => group.label), ["Quantum travel", "Thruster boost", "Actor vitals"]);
@@ -497,9 +549,7 @@ test("SDK monitoring templates create editable fields and a shield face list", a
   ] });
   await view.element("edit-profile").click();
   for (const name of ["Fuel reserves", "Vehicle condition", "Flight instruments", "Actor environment", "Tracked contract"]) {
-    const preset = view.element("preset-results").children.find(item => item.children[0]?.textContent === name);
-    assert.ok(preset, name);
-    preset.click();
+    presetCard(view, name).children[0].click();
   }
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
@@ -561,7 +611,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
   view.setActions([{ action_name: "v_toggle_landing_system", category: "spaceship_movement", enabled: true, holdable: false }]);
   await view.poll();
   await view.element("edit-profile").click();
-  view.element("preset-results").children[2].click();
+  presetCard(view, "Landing gear").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const button = group.children[1].children[1].children[0];
@@ -578,7 +628,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
 test("advanced HUD displays only the current fresh SCM or NAV state", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[6].click();
+  presetCard(view, "Advanced HUD").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [mode, scm, nav] = group.children[1].children;
@@ -609,7 +659,7 @@ test("advanced HUD displays only the current fresh SCM or NAV state", async () =
 test("system power combines shield states and provides three independent toggles", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[8].click();
+  presetCard(view, "System power").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [weapons, shields, engines] = group.children[1].children;
@@ -661,7 +711,7 @@ test("system power preserves explicit shield formats", async () => {
   for (const index of [1, 2]) {
     const view = await fixture({ mappedAction: true });
     await view.element("edit-profile").click();
-    view.element("preset-results").children[8].click();
+    presetCard(view, "System power").children[0].click();
     const editor = view.element("custom-cards").children[1];
     const setup = editor.children[2].children[index].children.at(-1).children.find(button => button.textContent === "SETUP");
     await setup.click();
@@ -681,7 +731,7 @@ test("system power preserves explicit shield formats", async () => {
 test("built-in boolean states remain distinct from unavailable values", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[1].click();
+  presetCard(view, "Vehicle lights").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const value = group.children[1].children[0].children[0];

@@ -166,7 +166,11 @@ Use **COMBINE** on a tile to turn it into a combined card, then select that card
 to add more library items, or move existing tiles into it. Each card can contain
 up to 16 independently configured values, status indicators, lists and controls.
 The library also offers editable combined templates for observed relationships.
-Templates do not enable fields; unavailable components remain visible.
+Each template describes its purpose and shows how many fields are shared on the
+PC. Open **Fields and setup** to see the exact field paths, including any
+maximum fields needed for percentages. Templates do not enable fields; they can
+be added before setup, and unavailable components remain visible. Sharing a
+field does not guarantee that the game currently supplies it.
 SDK-based Quantum travel, Thruster boost, Actor vitals, Fuel reserves, Vehicle
 condition, Flight instruments, Actor environment and Tracked contract templates
 are also available. Select each needed field in PC MFD settings; vitals shown
@@ -214,10 +218,9 @@ The interface asks for confirmation before eject, emergency exit or
 self-destruct, but the game still decides whether any action is permitted.
 
 **Value format** defaults to **Automatic**, including for existing profiles.
-Shield level/faces and hydrogen fuel use 0–1 ratios (`0.75` → `75%`).
-Quantum fuel retains its 0–100 default (`75` → `75%`); its scale has not been
-verified in the earlier sampled PTU stream, which omitted this field; the
-current build has not been sampled.
+Shield level/faces, hydrogen fuel and quantum fuel use SDK 0–1 ratios
+(`0.75` → `75%`). Quantum fuel was absent in the earlier sampled PTU stream;
+the current build has not been sampled.
 Actor health, oxygen, hunger and thirst use
 `current / max`: enable both the `current` and `max` fields in gateway MFD
 settings. A missing, nonpositive or mismatched maximum is marked unavailable,

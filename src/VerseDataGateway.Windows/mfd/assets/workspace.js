@@ -5,24 +5,24 @@ const MfdWorkspace = (() => {
   const limits = { profiles: 32, pages: 16, tiles: 64, components: 16, bytes: 512 * 1024 };
   const colors = ["neutral", "green", "amber", "red", "blue"];
   const presets = [
-    { label: "Vehicle lights", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
-    { label: "Landing gear", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
-    { label: "G-safe", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
+    { label: "Vehicle lights", description: "See and toggle exterior lights.", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
+    { label: "Landing gear", description: "See gear deployment and toggle it.", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
+    { label: "G-safe", description: "See and toggle G-force protection.", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
       ["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
       ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]
     ] },
-    { label: "Coupled flight", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
+    { label: "Coupled flight", description: "See and toggle coupled flight.", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
       ["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
       ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]
     ] },
-    { label: "Master mode", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
+    { label: "Master mode", description: "See the current mode and spool status; cycle modes.", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
       ["vehicle.state.master_mode.mode", "Master mode"],
       ["vehicle.state.master_mode.spooled", "Spooled"]
     ] },
-    { label: "Advanced HUD", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
-    { label: "Flight light amplification", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
-    { label: "System power", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
-    { label: "Quantum travel", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
+    { label: "Advanced HUD", description: "See and toggle the HUD for the current SCM or NAV mode.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
+    { label: "Flight light amplification", description: "See and toggle cockpit night vision.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
+    { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
+    { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
       ["vehicle.state.quantum_travel.state", "Drive state"],
       ["vehicle.state.quantum_travel.spool_ratio", "Spool"],
       ["vehicle.state.quantum_travel.calibration_ratio", "Calibration"],
@@ -30,30 +30,33 @@ const MfdWorkspace = (() => {
       ["vehicle.state.quantum_travel.eta_seconds", "ETA (s)"],
       ["vehicle.state.quantum_travel.remaining_distance_m", "Distance (m)"]
     ] },
-    { label: "Thruster boost", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
+    { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
       ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
       ["vehicle.state.flight.instruments.boost.output", "Output"],
       ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
       ["vehicle.state.flight.instruments.boost.critical", "Critical"]
     ] },
-    { label: "Actor vitals", field: "actor.vitals.health.current", actions: [], fields: [
+    { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], fields: [
       ["actor.vitals.health.current", "Health"],
       ["actor.vitals.oxygen.current", "Blood oxygen"],
       ["actor.vitals.hunger.current", "Hunger"],
       ["actor.vitals.thirst.current", "Hydration"],
       ["actor.vitals.body_temperature.current", "Temperature (C)"],
       ["actor.vitals.heart_rate", "Heart rate (bpm)"]
+    ], requires: [
+      ["actor.vitals.health.max", "Health maximum"], ["actor.vitals.oxygen.max", "Blood oxygen maximum"],
+      ["actor.vitals.hunger.max", "Hunger maximum"], ["actor.vitals.thirst.max", "Hydration maximum"]
     ] },
-    { label: "Fuel reserves", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
+    { label: "Fuel reserves", description: "Monitor hydrogen and quantum fuel.", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
       ["vehicle.state.flight.instruments.hydrogen_fuel", "Hydrogen"],
       ["vehicle.state.flight.instruments.quantum_fuel", "Quantum"]
     ] },
-    { label: "Vehicle condition", field: "vehicle.state.health", actions: [], fields: [
+    { label: "Vehicle condition", description: "Monitor overall health and shield strength.", field: "vehicle.state.health", actions: [], fields: [
       ["vehicle.state.health", "Hull and items"],
       ["vehicle.state.shields.level", "Shield level"],
       ["vehicle.state.shields.faces", "Shield faces", "list"]
     ] },
-    { label: "Flight instruments", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
+    { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
       ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
       ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
       ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
@@ -62,14 +65,14 @@ const MfdWorkspace = (() => {
       ["vehicle.state.flight.instruments.g_meter.current", "G-force"],
       ["vehicle.state.flight.instruments.g_meter.max", "Peak G-force"]
     ] },
-    { label: "Actor environment", field: "actor.environment.external_temperature", actions: [], fields: [
+    { label: "Actor environment", description: "Monitor the atmosphere, radiation and gravity around you.", field: "actor.environment.external_temperature", actions: [], fields: [
       ["actor.environment.external_temperature", "External temperature (C)"],
       ["actor.environment.ambient_radiation_rate", "Radiation rate"],
       ["actor.environment.breathable_atmosphere", "Breathable atmosphere"],
       ["actor.vitals.gravity", "Gravity (G)"],
       ["actor.vitals.pressure", "Pressure (atm)"]
     ] },
-    { label: "Tracked contract", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
+    { label: "Tracked contract", description: "See the tracked contract, objective and progress.", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
       ["actor.state.tracked_contract.details.title", "Contract"],
       ["actor.state.tracked_contract.details.giver_name", "Giver"],
       ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
@@ -106,6 +109,10 @@ const MfdWorkspace = (() => {
     ["vehicle.state.power.shield_emitters", "Shield emitter"],
     ["vehicle.state.power.engines", "Engines"]
   ];
+  function presetFields(preset) {
+    return preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
+      preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
+  }
   function groupKind(tile) {
     if (tile.widget !== "combined") return null;
     const fields = tile.components.filter(item => item.widget === "value").map(item => item.field);
@@ -813,30 +820,54 @@ const MfdWorkspace = (() => {
   function renderLibrary() {
     const query = $("field-search").value.toLowerCase().trim();
     $("preset-results").replaceChildren(node("h3", "", "COMBINED TEMPLATES"));
+    const shared = new Set(catalog.map(field => field.path));
+    let matches = 0;
     for (const preset of presets) {
-      if (query && !(preset.label + " " + preset.field + " " + preset.actions.join(" ") + " " +
-          (preset.fields ?? []).flat().join(" ")).toLowerCase().includes(query)) continue;
-      const button = node("button", "field-item");
+      const fields = presetFields(preset);
+      const needed = [...fields, ...(preset.requires ?? [])];
+      if (query && !(preset.label + " " + preset.description + " " + preset.actions.join(" ") + " " +
+          needed.flat().join(" ")).toLowerCase().includes(query)) continue;
+      matches++;
+      const card = node("article", "preset-item");
+      const button = node("button", "field-item preset-add");
       button.type = "button";
       button.disabled = busy;
-      button.append(node("strong", "", preset.label), node("span", "", preset.fields && !preset.actions.length
-        ? "SDK telemetry fields / enable fields on PC" : "Observed PTU association / verify game state"));
+      const count = needed.filter(([path]) => shared.has(path)).length;
+      button.append(node("strong", "", preset.label), node("span", "preset-description", preset.description),
+        node("span", "preset-readiness", count + " / " + needed.length + " fields shared on PC / Add template"));
       button.addEventListener("click", () => {
         if (busy) return;
         if (page().tiles.length >= limits.tiles) { notice("This page has reached the 64 tile limit.", true); return; }
         const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
-        const fields = preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
-          preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
         const group = { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
           ...fields.map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
           ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
         ] };
         page().tiles.push(group);
         selectedGroup = group.id;
-        render(); renderLibrary();
+        render();
+        notice("Added " + preset.label + " to this page. Save to keep it.");
       });
-      $("preset-results").append(button);
+      const details = node("details", "preset-details");
+      const summary = node("summary", "", "Fields and setup");
+      summary.setAttribute("aria-label", "Fields and setup for " + preset.label);
+      details.append(summary);
+      const list = node("ul", "preset-fields");
+      for (const [path, name] of needed) {
+        const item = node("li", shared.has(path) ? "shared" : "not-shared");
+        item.append(node("span", "preset-field-name", name + (shared.has(path) ? " / Shared" : " / Not shared")),
+          node("code", "", path));
+        list.append(item);
+      }
+      details.append(list);
+      if (preset.requires?.length)
+        details.append(node("p", "library-note", "Maximum fields are needed for percentage values."));
+      if (preset.actions.length)
+        details.append(node("p", "library-note", "Controls depend on the game and may not change the displayed state."));
+      card.append(button, details);
+      $("preset-results").append(card);
     }
+    if (!matches) $("preset-results").append(node("p", "library-note", "No matching templates."));
     $("field-results").replaceChildren();
     let group = null, section = null;
     for (const field of [...catalog].sort((a, b) => a.path.localeCompare(b.path))) {

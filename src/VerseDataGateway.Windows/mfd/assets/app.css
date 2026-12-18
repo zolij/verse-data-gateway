@@ -164,6 +164,20 @@ h1 { margin: 5px 0 0; font-size: 19px; line-height: 1; letter-spacing: -.02em; }
 .field-item { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
 .field-item strong { display: block; font-size: 12px; }
 .field-item span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.preset-item { margin-bottom: 8px; border: 1px solid var(--line); background: #172326; }
+.preset-add { margin: 0; border: 0; border-left: 3px solid #63837d; border-radius: 0; background: transparent; }
+.preset-add:hover:not(:disabled) { border-left-color: var(--accent); background: #1d3031; }
+.preset-add .preset-description { color: var(--ink); line-height: 1.4; }
+.preset-add .preset-readiness { color: var(--accent); font-family: Consolas, monospace; line-height: 1.4; }
+.preset-details { border-top: 1px solid var(--line); padding: 0 12px; }
+.preset-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.preset-details summary::before { content: "+"; color: var(--accent); font-size: 16px; }
+.preset-details[open] summary::before { content: "-"; }
+.preset-fields { list-style: none; margin: 0; padding: 0; }
+.preset-fields li { padding: 6px 0; border-top: 1px solid var(--line); }
+.preset-field-name { display: block; font-size: 12px; color: var(--warning); }
+.preset-fields .shared .preset-field-name { color: var(--accent); }
+.preset-fields code { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .tile-dialog { width: min(640px, calc(100% - 28px)); max-height: 90vh; border: 1px solid #71948f; background: var(--panel); color: var(--ink); padding: clamp(18px, 4vw, 32px); }
 .tile-dialog::backdrop { background: #040a08cf; }
 .tile-dialog h2 { font-size: 30px; letter-spacing: -.04em; margin: 8px 0 24px; }
