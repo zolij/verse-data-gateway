@@ -572,7 +572,17 @@ test("SDK monitoring templates create editable fields and a shield face list", a
   view.workspace.paint({ selected_fields: [facePath], fields: {
     [facePath]: { value: [0.75, 0.5], age_ms: 0, last_known: false }
   } }, true, 0, () => "now");
-  assert.deepEqual(card.children[1].children.map(item => item.textContent), ["75%", "50%"]);
+  assert.deepEqual(card.children[1].children.map(item => item.textContent), ["Front / 75%", "Back / 50%"]);
+  for (const [values, expected] of [
+    [[0.5], ["Bubble / 50%"]],
+    [[1, 0.75, null, 0.25], ["Front / 100%", "Back / 75%", "Left / Unknown", "Right / 25%"]],
+    [[1, 0.5, 0.25], ["100%", "50%", "25%"]]
+  ]) {
+    view.workspace.paint({ selected_fields: [facePath], fields: {
+      [facePath]: { value: values, age_ms: 0, last_known: false }
+    } }, true, 0, () => "now");
+    assert.deepEqual(card.children[1].children.map(item => item.textContent), expected);
+  }
   view.workspace.paint({ selected_fields: [], fields: {} }, true, 0, () => "now");
   assert.equal(card.children[1].textContent, "Not selected");
 });
@@ -650,10 +660,18 @@ test("advanced HUD displays only the current fresh SCM or NAV state", async () =
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(mode.hidden, false); assert.equal(scm.hidden, true); assert.equal(nav.hidden, true);
   assert.equal(mode.children[1].textContent, "Mode unavailable");
+  assert.equal(mode.children[2].textContent, "Waiting for a current master mode");
+  assert.equal(mode.dataset.state, "unavailable");
   snapshot.fields[master].age_ms = 0;
   snapshot.fields[master].value = "VEHICLE_MASTER_MODE_STEALTH";
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(mode.children[1].textContent, "Mode unavailable");
+  assert.equal(mode.children[2].textContent, "HUD state is only available in SCM or NAV mode");
+  snapshot.selected_fields = [scmPath, navPath];
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(mode.children[2].textContent, "Enable master mode on the PC");
+  view.workspace.paint(snapshot, false, 0, () => "");
+  assert.equal(mode.children[2].textContent, "Game disconnected");
 });
 
 test("system power combines shield states and provides three independent toggles", async () => {

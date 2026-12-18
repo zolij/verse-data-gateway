@@ -532,7 +532,12 @@ const MfdWorkspace = (() => {
         const signature = JSON.stringify([field.value, mode, tile.decimals, definition?.type]);
         if (value.dataset.signature !== signature) {
           value.replaceChildren();
-          for (const item of field.value) value.append(node("div", "list-value", MfdPresentation.format(item, tile.decimals, mode, null, definition?.type)));
+          const faces = tile.field === "vehicle.state.shields.faces"
+            ? { 1: ["Bubble"], 2: ["Front", "Back"], 4: ["Front", "Back", "Left", "Right"] }[field.value.length] : null;
+          for (const [index, item] of field.value.entries()) {
+            const formatted = MfdPresentation.format(item, tile.decimals, mode, null, definition?.type);
+            value.append(node("div", "list-value", faces ? faces[index] + " / " + formatted : formatted));
+          }
           if (!field.value.length) value.textContent = "None";
           value.dataset.signature = signature;
         }
@@ -598,7 +603,11 @@ const MfdWorkspace = (() => {
         navEntry.card.hidden = current !== hudNav;
         if (!current) {
           modeEntry.value.textContent = "Mode unavailable";
-          modeEntry.meta.textContent = "Select and receive a current SCM or NAV master mode";
+          modeEntry.meta.textContent = !online ? "Game disconnected" : !selected.has(masterField)
+            ? "Enable master mode on the PC" : !mode || mode.value == null ||
+                mode.value === "VEHICLE_MASTER_MODE_UNSPECIFIED" || mode.last_known || !Number.isFinite(age) || age >= 2000
+              ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
+          modeEntry.card.dataset.state = "unavailable";
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");

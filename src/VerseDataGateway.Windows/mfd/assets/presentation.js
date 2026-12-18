@@ -2,7 +2,7 @@
 
 const MfdPresentation = (() => {
   function readable(text) {
-    return text.replace(/^(VEHICLE_COMPONENT_DEPLOYMENT_STATE|VEHICLE_MASTER_MODE|ACTOR_LOCOMOTION_STATE|ACTOR_CREW_ROLE|DOOR_OPEN_STATE|DOOR_LOCK_STATE|ANNUNCIATOR_STATE|VEHICLE_TYPE|COUNTERMEASURE_TYPE|GAME_EVENT_TYPE|QUANTUM_TRAVEL_STATE)_/, "")
+    return text.replace(/^(VEHICLE_COMPONENT_DEPLOYMENT_STATE|VEHICLE_MASTER_MODE|ACTOR_LOCOMOTION_STATE|ACTOR_CREW_ROLE|ACTOR_OPERATOR_MODE|DOOR_OPEN_STATE|DOOR_LOCK_STATE|ANNUNCIATOR_STATE|VEHICLE_TYPE|COUNTERMEASURE_TYPE|GAME_EVENT_TYPE|QUANTUM_TRAVEL_STATE|GAME_STATE)_/, "")
       .replace(/_/g, " ").toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
   }
 
@@ -32,7 +32,8 @@ const MfdPresentation = (() => {
       }).format(scaled);
     }
     if (typeof value === "boolean") return value ? "Yes" : "No";
-    if (typeof value === "string") return value ? (type === "enum" ? readable(value) : value) : "Empty";
+    if (typeof value === "string") return value ? (type === "enum"
+      ? readable(value).replace(/\b(?:Scm|Eva|Vtol|Hud|Ifcs|Uec)\b/g, match => match.toUpperCase()) : value) : "Empty";
     return "Unavailable";
   }
 

@@ -174,9 +174,10 @@ field does not guarantee that the game currently supplies it.
 SDK-based Quantum travel, Thruster boost, Actor vitals, Fuel reserves, Vehicle
 condition, Flight instruments, Actor environment and Tracked contract templates
 are also available. Select each needed field in PC MFD settings; vitals shown
-as a percentage also require the corresponding maximum field. Shield faces
-follow the SDK order (front, back, left, right), with the number of faces
-depending on the ship. Optional fields may not be available in every situation.
+as a percentage also require the corresponding maximum field. Shield face lists
+name the bubble or the front, back, left and right faces according to the SDK;
+the number of faces depends on the ship. Optional fields may not be available
+in every situation.
 Observations are correlations, not proof that a command caused a state change.
 Combined cards show values and controls together, with shared availability
 warnings and separate feedback for each control. Existing combined profiles
@@ -207,7 +208,7 @@ is lost, check the game before retrying.
 Landing gear Toggle is disabled while received gear telemetry reports deploying
 or retracting. Advanced HUD shows the state for the current SCM or NAV master
 mode; select all three fields in MFD settings. Other, missing or stale modes
-are shown as unavailable. System Power shows weapon, shield and engine states
+are shown as unavailable, with the reason. System Power shows weapon, shield and engine states
 with three separate toggles. The shield state combines generator and emitter:
 both on is On, both off is Off, and differing values are Mixed. Both fields
 must be selected and received; stale or last-known data is marked accordingly.
