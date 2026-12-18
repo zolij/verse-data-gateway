@@ -5,12 +5,14 @@ This is an independent community project, not affiliated with, endorsed by,
 sponsored by, or supported by Cloud Imperium Games.
 Star Citizen and related marks belong to their respective owners.
 
-The telemetry protocol definitions describe a reconstructed interoperability
-interface checked against embedded descriptors in Star Citizen PTU
-5.0.205.26720. See docs/GAME-TELEMETRY.md for the comparison's scope.
-They are not an official SDK or a representation of permission from the game
-publisher. This project's license does not grant rights to third-party game
-assets or trademarks. No game binaries or live gameplay logs are distributed.
+The telemetry protocol definitions in proto/sc/game/telemetry/v1 are from
+Star Citizen SDK sc-5.0.4, copyright Cloud Imperium Games. They are distributed
+under the Star Citizen Developer Terms and Licence in
+docs/licenses/StarCitizen-Developer-Terms.txt, not this project's license.
+The SDK files are unchanged. See docs/GAME-TELEMETRY.md for their provenance
+and compatibility limits. This project's license does not grant rights to
+third-party game assets or trademarks. No game binaries or live gameplay logs
+are distributed.
 
 gRPC .NET (Grpc.Net.Client, Grpc.Net.Common, Grpc.Core.Api):
 Copyright 2019 The gRPC Authors. Licensed under Apache-2.0; see LICENSE.

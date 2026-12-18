@@ -101,7 +101,8 @@ public sealed class GatewayRuntime
         {
             lock (gate) { if (remoteActive) remoteAggregator?.StartStream(); }
             mfdSnapshot?.StartStream();
-        }, rawSink: (frame, payload) => mfdSnapshot?.Ingest(frame, payload));
+        }, rawSink: (frame, payload) => mfdSnapshot?.Ingest(frame, payload),
+            authenticationFailed: () => mfdSnapshot?.GameAuthentication.Reject());
         tasks.Add(readerTask);
         if (remoteEnabled)
         {

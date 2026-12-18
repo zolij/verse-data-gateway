@@ -63,13 +63,23 @@ sensitive; select them separately for each destination.
 
 Batch and snapshot timestamps are local UTC receive/window times, **not server
 simulation ticks**. Selected `header` and `game` fields are game-provided
-values, not gateway timestamps; their runtime semantics are unverified.
+values, not gateway timestamps; see the official SDK for their meanings.
 The collection schedule is monotonic; wall-clock corrections may affect UTC
 timestamps. A missing section retains its last snapshot with its original
-`updated_at`; `last_known` marks disconnection or known inactive vehicle state.
+`updated_at`; `last_known` marks disconnection, known inactive vehicle state,
+or contract details awaiting a new revision.
 Even `last_known: false` is not a freshness guarantee: always inspect `updated_at`.
 A newly received section replaces its previous snapshot, including absent fields.
 No prior stream snapshot survives a new game connection.
+
+Tracked contract details are an exception: the game sends details only once per
+revision. The gateway retains selected details with their original receive time.
+While a new revision's details are pending, the previous details are marked
+`last_known`. Stopping tracking, a missing actor or revision zero clears them;
+new details also replace optional fields omitted from that revision.
+Clearing the only selected contract fields may produce a batch with an empty
+snapshot; receivers should treat each batch snapshot as the complete current
+gateway snapshot rather than merging it into the previous one.
 
 Statistics cover only new valid samples in this window. `mean` is sample-weighted,
 not time-weighted. No invented units or scaling. Absent optional values do not
@@ -438,9 +448,10 @@ Automatic field formats are:
 | --- | --- |
 | `vehicle.state.shields.level`, `vehicle.state.shields.faces` | 0–1 ratios |
 | `vehicle.state.flight.instruments.hydrogen_fuel` | 0–1 ratio |
-| `vehicle.state.flight.instruments.quantum_fuel` | 0–100 default; scale unverified in the earlier sampled PTU feed |
+| `vehicle.state.flight.instruments.quantum_fuel` | 0–1 ratio |
+| `vehicle.state.health`, boost output and reserves, quantum spool and calibration ratios | 0–1 ratios |
 | `actor.vitals.health.current`, `actor.vitals.oxygen.current`, `actor.vitals.hunger.current`, `actor.vitals.thirst.current` | Current divided by the corresponding `.max` |
-| Other fields, including temperature and unverified vehicle health scales | Raw values |
+| Other fields, including temperature | Raw values |
 
 For `percent_max`, both fields must be shared and received. The maximum must
 be finite, positive, and have the same `updated_at` and `last_known` status as

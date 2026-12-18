@@ -46,6 +46,7 @@ test("raw override preserves numbers, large integer strings, booleans and enum l
   assert.equal(presentation.format("9223372036854775807", 2), "9223372036854775807");
   assert.equal(presentation.format(false, 2), "No");
   assert.equal(presentation.format("VEHICLE_MASTER_MODE_SCM", 2, "number", null, "enum"), "Scm");
+  assert.equal(presentation.format("QUANTUM_TRAVEL_STATE_ALIGNING", 2, "number", null, "enum"), "Aligning");
 });
 
 test("string fields are preserved and empty strings differ from missing values", () => {

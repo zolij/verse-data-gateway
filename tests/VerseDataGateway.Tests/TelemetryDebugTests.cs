@@ -125,7 +125,8 @@ public sealed class TelemetryDebugTests
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
             listen => listen.Protocols = HttpProtocols.Http2));
         builder.Services.AddGrpc();
-        builder.Services.AddSingleton(new DebugGame { RequireAuthorization = true });
+        var game = new DebugGame { RequireAuthorization = true };
+        builder.Services.AddSingleton(game);
         await using var app = builder.Build();
         app.MapGrpcService<DebugGame>();
         await app.StartAsync(stop.Token);
@@ -133,13 +134,25 @@ public sealed class TelemetryDebugTests
         var port = new Uri(Assert.Single(addresses.Addresses)).Port;
         var failure = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = new GameTelemetryReader(port, "wrong-passphrase");
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var task = reader.RunAsync([], status =>
         {
             if (status.Contains("authentication failed")) failure.TrySetResult(status);
-        }, stop.Token);
+        }, stop.Token, () => disconnected.TrySetResult());
         try
         {
             Assert.Contains("check the telemetry passphrase", await failure.Task.WaitAsync(stop.Token));
+            await disconnected.Task.WaitAsync(stop.Token);
+            await Assert.ThrowsAsync<TimeoutException>(() => game.SecondAttempt.Task.WaitAsync(TimeSpan.FromSeconds(2.5)));
+            Assert.False(task.IsCompleted);
+
+            var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var replacement = new GameTelemetryReader(port, "synthetic-game-passphrase").RunAsync([],
+                status => { if (status == "Game connected") received.TrySetResult(); }, stop.Token);
+            await received.Task.WaitAsync(stop.Token);
+            await stop.CancelAsync();
+            try { await replacement; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
         finally
         {
@@ -149,17 +162,102 @@ public sealed class TelemetryDebugTests
         }
     }
 
+    [Fact]
+    public void RepeatedFrameWarningUsesMonotonicTimeAndClearsOnProgressOrMissingHeader()
+    {
+        var clock = new SequenceClock();
+        var monitor = new FrameSequenceMonitor(clock);
+        Assert.False(monitor.IsRepeating(10));
+        clock.Advance(TimeSpan.FromMilliseconds(4999));
+        Assert.False(monitor.IsRepeating(10));
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(monitor.IsRepeating(10));
+        Assert.False(monitor.IsRepeating(11));
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(monitor.IsRepeating(11));
+        Assert.False(monitor.IsRepeating(null));
+        clock.Advance(TimeSpan.FromSeconds(30));
+        Assert.False(monitor.IsRepeating(11));
+        Assert.False(monitor.IsRepeating(9));
+    }
+
+    [Fact]
+    public async Task ReaderReportsRepeatingFrameAndRecovery()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
+            listen => listen.Protocols = HttpProtocols.Http2));
+        builder.Services.AddGrpc();
+        var frames = System.Threading.Channels.Channel.CreateUnbounded<ulong?>();
+        builder.Services.AddSingleton(new DebugGame { Frames = frames });
+        await using var app = builder.Build();
+        app.MapGrpcService<DebugGame>();
+        await app.StartAsync(stop.Token);
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var port = new Uri(Assert.Single(addresses.Addresses)).Port;
+        var clock = new SequenceClock();
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var warning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new GameTelemetryReader(port, clock: clock);
+        var task = reader.RunAsync([], status =>
+        {
+            if (status.Contains("repeating")) warning.TrySetResult();
+            if (status == "Game connected")
+            {
+                if (warning.Task.IsCompleted) recovered.TrySetResult();
+                else first.TrySetResult();
+            }
+        }, stop.Token);
+        try
+        {
+            await frames.Writer.WriteAsync(10, stop.Token);
+            await first.Task.WaitAsync(stop.Token);
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await frames.Writer.WriteAsync(10, stop.Token);
+            await warning.Task.WaitAsync(stop.Token);
+            await frames.Writer.WriteAsync(11, stop.Token);
+            await recovered.Task.WaitAsync(stop.Token);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await task; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    private sealed class SequenceClock : TimeProvider
+    {
+        private long timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => timestamp;
+        public void Advance(TimeSpan value) => timestamp += value.Ticks;
+    }
+
     public sealed class DebugGame : GameTelemetryService.GameTelemetryServiceBase
     {
         public string? Authorization { get; private set; }
         public bool RequireAuthorization { get; init; }
+        public System.Threading.Channels.Channel<ulong?>? Frames { get; init; }
+        public TaskCompletionSource SecondAttempt { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int attempts;
 
         public override async Task TelemetryStream(TelemetryStreamRequest request,
             IServerStreamWriter<TelemetryStreamResponse> responseStream, ServerCallContext context)
         {
+            if (Interlocked.Increment(ref attempts) > 1) SecondAttempt.TrySetResult();
             Authorization = context.RequestHeaders.FirstOrDefault(header => header.Key == "authorization")?.Value;
             if (RequireAuthorization && Authorization != "Bearer synthetic-game-passphrase")
                 throw new RpcException(new Status(StatusCode.Unauthenticated, "Authentication failed"));
+            if (Frames is not null)
+            {
+                await foreach (var sequence in Frames.Reader.ReadAllAsync(context.CancellationToken))
+                    await responseStream.WriteAsync(new() { Header = sequence is null ? null : new() { Sequence = sequence.Value } });
+                return;
+            }
             await responseStream.WriteAsync(new() { Actor = new() { Vitals = new() { HeartRate = 72 } } });
             try { await Task.Delay(Timeout.Infinite, context.CancellationToken); }
             catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested) { }

@@ -12,7 +12,29 @@ const MfdWorkspace = (() => {
     { label: "Master mode", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"] },
     { label: "Advanced HUD", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
     { label: "Flight light amplification", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
-    { label: "System power", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" }
+    { label: "System power", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
+    { label: "Quantum travel", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
+      ["vehicle.state.quantum_travel.state", "Drive state"],
+      ["vehicle.state.quantum_travel.spool_ratio", "Spool"],
+      ["vehicle.state.quantum_travel.calibration_ratio", "Calibration"],
+      ["vehicle.state.quantum_travel.destination.display_name", "Destination"],
+      ["vehicle.state.quantum_travel.eta_seconds", "ETA (s)"],
+      ["vehicle.state.quantum_travel.remaining_distance_m", "Distance (m)"]
+    ] },
+    { label: "Thruster boost", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
+      ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
+      ["vehicle.state.flight.instruments.boost.output", "Output"],
+      ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
+      ["vehicle.state.flight.instruments.boost.critical", "Critical"]
+    ] },
+    { label: "Actor vitals", field: "actor.vitals.health.current", actions: [], fields: [
+      ["actor.vitals.health.current", "Health"],
+      ["actor.vitals.oxygen.current", "Oxygen"],
+      ["actor.vitals.hunger.current", "Hunger"],
+      ["actor.vitals.thirst.current", "Thirst"],
+      ["actor.vitals.body_temperature.current", "Temperature (C)"],
+      ["actor.vitals.heart_rate", "Heart rate (bpm)"]
+    ] }
   ];
   const presetActionLabels = {
     v_lights: "Toggle", v_lights_on: "On", v_lights_off: "Off",
@@ -450,8 +472,12 @@ const MfdWorkspace = (() => {
         continue;
       }
       const age = Number.isFinite(field.age_ms) ? field.age_ms + elapsed : NaN;
+      const contractCurrent = tile.field.startsWith("actor.state.tracked_contract.details.") &&
+        Number.isFinite(age) && Number.isFinite(snapshot.last_frame_age_ms) &&
+        snapshot.last_frame_age_ms + elapsed < 2000;
+      const fresh = contractCurrent || Number.isFinite(age) && age < 2000;
       const state = !online ? "OFFLINE / LAST KNOWN" : field.last_known ? "LAST KNOWN" : field.value === null ? "UNKNOWN" :
-        history ? "HISTORY" : !Number.isFinite(age) ? "AGE UNKNOWN" : age >= 2000 ? "STALE" : "LIVE";
+        history ? "HISTORY" : contractCurrent ? "CURRENT" : !Number.isFinite(age) ? "AGE UNKNOWN" : !fresh ? "STALE" : "LIVE";
       const rule = tile.widget === "status" && field.value !== null
         ? tile.rules.find(item => item.value === String(field.value)) : null;
       if (tile.widget === "list" && Array.isArray(field.value)) {
@@ -473,8 +499,8 @@ const MfdWorkspace = (() => {
           : MfdPresentation.format(field.value, tile.decimals, mode, maximumValue, definition?.type));
         delete value.dataset.signature;
       }
-      if (rule && online && !field.last_known && age < 2000) card.dataset.color = rule.color;
-      meta.textContent = state + " / " + ageText(age);
+      if (rule && online && !field.last_known && fresh) card.dataset.color = rule.color;
+      meta.textContent = state + " / " + (contractCurrent ? "RECEIVED " : "") + ageText(age);
       if (history && snapshot.events_dropped > 0) {
         meta.textContent += " / " + snapshot.events_dropped + " EARLIER EVENTS DROPPED";
         card.dataset.color = "amber";
@@ -483,7 +509,7 @@ const MfdWorkspace = (() => {
         meta.textContent = "PERCENTAGE UNAVAILABLE / " + meta.textContent +
           " / Enable and receive matching " + (definition?.maximum_field ?? "maximum field");
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
-        field.value === null || needsMaximum && !rule ? "unavailable" : !history && (!Number.isFinite(age) || age >= 2000) ? "stale" : "live";
+        field.value === null || needsMaximum && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
     }
     for (const { tile, summary, kind } of groups.values()) {
       if (kind === "power" && !draft) {
@@ -747,17 +773,19 @@ const MfdWorkspace = (() => {
     const query = $("field-search").value.toLowerCase().trim();
     $("preset-results").replaceChildren(node("h3", "", "COMBINED TEMPLATES"));
     for (const preset of presets) {
-      if (query && !(preset.label + " " + preset.field + " " + preset.actions.join(" ")).toLowerCase().includes(query)) continue;
+      if (query && !(preset.label + " " + preset.field + " " + preset.actions.join(" ") + " " +
+          (preset.fields ?? []).flat().join(" ")).toLowerCase().includes(query)) continue;
       const button = node("button", "field-item");
       button.type = "button";
       button.disabled = busy;
-      button.append(node("strong", "", preset.label), node("span", "", "Observed PTU association / verify game state"));
+      button.append(node("strong", "", preset.label), node("span", "", preset.fields
+        ? "SDK telemetry fields / enable fields on PC" : "Observed PTU association / verify game state"));
       button.addEventListener("click", () => {
         if (busy) return;
         if (page().tiles.length >= limits.tiles) { notice("This page has reached the 64 tile limit.", true); return; }
         const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
         const fields = preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
-          preset.kind === "power" ? powerFields : [[preset.field, preset.label]];
+          preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
         const group = { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
           ...fields.map(([field, name]) => ({ ...base(), field, label: name, widget: "value" })),
           ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))

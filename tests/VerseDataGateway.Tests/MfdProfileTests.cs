@@ -482,14 +482,18 @@ public sealed class MfdProfileTests : IDisposable
     [InlineData("vehicle.state.shields.level", "percent_fraction", null)]
     [InlineData("vehicle.state.shields.faces", "percent_fraction", null)]
     [InlineData("vehicle.state.flight.instruments.hydrogen_fuel", "percent_fraction", null)]
-    [InlineData("vehicle.state.flight.instruments.quantum_fuel", "percent", null)]
+    [InlineData("vehicle.state.flight.instruments.quantum_fuel", "percent_fraction", null)]
+    [InlineData("vehicle.state.flight.instruments.boost.output", "percent_fraction", null)]
+    [InlineData("vehicle.state.flight.instruments.boost.reserves", "percent_fraction", null)]
+    [InlineData("vehicle.state.quantum_travel.spool_ratio", "percent_fraction", null)]
+    [InlineData("vehicle.state.quantum_travel.calibration_ratio", "percent_fraction", null)]
     [InlineData("actor.vitals.health.current", "percent_max", "actor.vitals.health.max")]
     [InlineData("actor.vitals.oxygen.current", "percent_max", "actor.vitals.oxygen.max")]
     [InlineData("actor.vitals.hunger.current", "percent_max", "actor.vitals.hunger.max")]
     [InlineData("actor.vitals.thirst.current", "percent_max", "actor.vitals.thirst.max")]
     [InlineData("actor.vitals.body_temperature.current", "number", "actor.vitals.body_temperature.max")]
-    [InlineData("vehicle.state.health", "number", null)]
-    public void CatalogDistinguishesPercentageScalesFromUnverifiedFields(string path, string format, string? maximum)
+    [InlineData("vehicle.state.health", "percent_fraction", null)]
+    public void CatalogUsesDocumentedPercentageScales(string path, string format, string? maximum)
     {
         var field = MfdCatalogField.From(FieldCatalog.All[path]);
         Assert.Equal(format, field.DisplayFormat);

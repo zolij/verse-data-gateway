@@ -113,6 +113,11 @@ public sealed partial class MfdServer
         {
             await ProfileError(context, 429, "action_busy", "Game controls are busy. Try again shortly.");
         }
+        catch (GameTelemetryAuthenticationRejectedException)
+        {
+            await ProfileError(context, 503, "game_unavailable",
+                "Game authentication failed. Check the telemetry passphrase in Settings > Game.");
+        }
         catch (RpcException ex)
         {
             logger?.LogWarning("Game action RPC failed: {StatusCode}", ex.StatusCode);

@@ -12,10 +12,12 @@ public sealed class TelemetryAggregator
     private readonly Guid sessionId;
     private Guid streamId = Guid.NewGuid();
     private readonly Dictionary<string, SnapshotValue> snapshot = [];
+    private readonly TrackedContractState contract = new();
     private readonly Dictionary<string, Accumulator> statistics = [];
     private readonly Queue<TelemetryEvent> events = new();
     private DateTimeOffset windowStarted;
     private long frames, sequence, eventSequence, eventsDropped;
+    private bool contractCleared;
 
     public TelemetryAggregator(IEnumerable<string> selected, Guid sessionId, TimeProvider? clock = null)
     {
@@ -31,6 +33,8 @@ public sealed class TelemetryAggregator
         {
             streamId = Guid.NewGuid();
             snapshot.Clear();
+            contract.Reset();
+            contractCleared = false;
             statistics.Clear();
             events.Clear();
             frames = 0;
@@ -41,8 +45,11 @@ public sealed class TelemetryAggregator
     public void Disconnected()
     {
         lock (gate)
+        {
+            contract.Reset();
             foreach (var path in snapshot.Keys.ToArray())
                 snapshot[path] = snapshot[path] with { LastKnown = true };
+        }
     }
 
     public void Ingest(TelemetryStreamResponse frame)
@@ -51,15 +58,36 @@ public sealed class TelemetryAggregator
         {
             frames++;
             var now = clock.GetUtcNow();
+            var contractUpdate = contract.Observe(frame);
+            if (contractUpdate == ContractDetailsUpdate.Clear)
+                foreach (var path in snapshot.Keys.Where(p => p.StartsWith(TrackedContractState.Prefix, StringComparison.Ordinal)).ToArray())
+                    contractCleared |= snapshot.Remove(path);
             foreach (var section in TelemetryStreamResponse.Descriptor.Fields.InFieldNumberOrder())
             {
                 if (!section.Accessor.HasValue(frame) || section.Name == "events")
                     continue;
                 var prefix = section.Name + ".";
                 foreach (var path in snapshot.Keys.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                    snapshot.Remove(path);
+                {
+                    if (path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal) &&
+                        contractUpdate is ContractDetailsUpdate.Retain or ContractDetailsUpdate.Pending)
+                        snapshot[path] = snapshot[path] with { LastKnown = contractUpdate == ContractDetailsUpdate.Pending };
+                    else
+                    {
+                        snapshot.Remove(path);
+                        if (contractUpdate == ContractDetailsUpdate.Replace &&
+                            path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal))
+                            contractCleared = true;
+                    }
+                }
                 foreach (var field in fields.Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal)))
                 {
+                    if (contractUpdate == ContractDetailsUpdate.Clear &&
+                        field.Path.StartsWith(TrackedContractState.Prefix, StringComparison.Ordinal))
+                        continue;
+                    if (field.Path.StartsWith(TrackedContractState.DetailsPrefix, StringComparison.Ordinal) &&
+                        contractUpdate is ContractDetailsUpdate.Retain or ContractDetailsUpdate.Pending)
+                        continue;
                     var (value, invalid) = FieldCatalog.Read(frame, field);
                     if (value is not null || invalid > 0)
                         snapshot[field.Path] = new(value, now, false);
@@ -99,7 +127,7 @@ public sealed class TelemetryAggregator
         {
             var end = clock.GetUtcNow();
             TelemetryBatch? batch = null;
-            if (frames > 0 && fields.Length > 0 && (snapshot.Count > 0 || events.Count > 0 || statistics.Count > 0))
+            if (frames > 0 && fields.Length > 0 && (snapshot.Count > 0 || events.Count > 0 || statistics.Count > 0 || contractCleared))
                 batch = new(sessionId, streamId, Guid.NewGuid(), ++sequence, windowStarted, end, frames,
                     snapshot.ToDictionary(p => p.Key, p => p.Value with { Value = p.Value.Value?.DeepClone() }),
                     statistics.ToDictionary(p => p.Key, p => p.Value.Finish()), [.. events],
@@ -107,6 +135,7 @@ public sealed class TelemetryAggregator
             statistics.Clear();
             events.Clear();
             frames = 0;
+            contractCleared = false;
             windowStarted = end;
             return batch;
         }

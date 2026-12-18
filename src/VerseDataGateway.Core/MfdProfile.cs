@@ -187,8 +187,10 @@ public static class MfdFieldFormats
     public static string Default(string path) => path switch
     {
         "vehicle.state.shields.level" or "vehicle.state.shields.faces" => "percent_fraction",
-        "vehicle.state.flight.instruments.hydrogen_fuel" => "percent_fraction",
-        "vehicle.state.flight.instruments.quantum_fuel" => "percent",
+        "vehicle.state.health" or
+        "vehicle.state.flight.instruments.hydrogen_fuel" or "vehicle.state.flight.instruments.quantum_fuel" or
+        "vehicle.state.flight.instruments.boost.output" or "vehicle.state.flight.instruments.boost.reserves" or
+        "vehicle.state.quantum_travel.spool_ratio" or "vehicle.state.quantum_travel.calibration_ratio" => "percent_fraction",
         "actor.vitals.health.current" or "actor.vitals.oxygen.current" or
         "actor.vitals.hunger.current" or "actor.vitals.thirst.current" => "percent_max",
         _ => "number"

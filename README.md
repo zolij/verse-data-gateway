@@ -27,15 +27,15 @@ permitted by law. See the [disclaimer](docs/DISCLAIMER.md).
 
 ## Compatibility
 
-The application targets **PTU only**; LIVE is unsupported. The PTU installation
-checked on December 18, 2026 reported build `5.0.205.26720`. The reconstructed
-telemetry and action definitions were compared with the embedded descriptors,
-and authenticated telemetry and controls were exercised in one live session.
-This does not establish that every control had a visible effect. The definitions
-are not an official or stable SDK. Compatibility with other builds, game terms,
-or anti-cheat systems is not guaranteed. See [NOTICE](NOTICE) for provenance.
-For the recovered game-side schema, see the
-[PTU telemetry protocol reference](docs/GAME-TELEMETRY.md).
+The game interface definitions come from the official **SDK sc-5.0.4** for
+Star Citizen Alpha **5.0.0**. Runtime compatibility with that release has not
+yet been verified. A PTU installation checked on December 18, 2026 reported
+build `5.0.205.26720`; its descriptors matched the previously reconstructed
+definitions, and authenticated telemetry and controls were exercised in one
+session. This does not establish that every control had a visible effect.
+The API may change between game releases. See [NOTICE](NOTICE) and the
+[game telemetry protocol reference](docs/GAME-TELEMETRY.md) for provenance,
+licensing and compatibility limits.
 
 ## Design
 
@@ -62,42 +62,31 @@ port at `127.0.0.1:29420`. Results and limitations are in the
    publisher/SmartScreen warning. Trusted signing requires external approval.
    The ZIP from a successful [Actions run](https://github.com/zolij/verse-data-gateway/actions)
    remains available for portable use; extract all files before running the EXE.
-2. To configure the game telemetry service persistently, add the following
-   assignments to the PTU build's `user.cfg` (usually
-   `...\Roberts Space Industries\StarCitizen\PTU\user.cfg`, not the `USER`
-   subfolder), preserving any existing settings:
+2. In the game's **Options > Comms, FOIP, VR & Head Tracking**, set
+   **Game Telemetry** to **Yes**, leave **Local Services Access** on
+   **Local Only**, and copy **Game Telemetry Passphrase**. To permit controls,
+   also enable **Game Telemetry Actions**. The official default address is
+   `127.0.0.1:2942`; the service starts when enabled.
+
+   As an alternative, the game documents these settings in its installation
+   folder's `user.cfg` (for example `StarCitizen\LIVE\user.cfg`):
 
    ```text
-   grpc.client.server.port = 2942
-   grpc.client.server.external = 0
    server.game.telemetry.enabled = 1
+   server.game.telemetry.passphrase = <your-passphrase>
    ```
 
-   To permit game controls, also set
-   `server.game.telemetry.trigger.actions.enabled = 1`. Without this game-side
-   setting, control requests may be rejected.
-
-   Restart Star Citizen after saving. For a current-session test, enter these
-   commands in the game console instead:
-
-   ```text
-   grpc.client.server.port 2942
-   grpc.client.server.external 0
-   server.game.telemetry.enabled 1
-   ```
-
-   For controls, also enter `server.game.telemetry.trigger.actions.enabled 1`.
-
-   The gateway defaults to game port `2942`. Keep its game port equal to the
-   configured port and `external` set to `0`. Existing saved ports are not
-   changed by updates; if necessary, update **Settings > Game > Game port**
-   and `user.cfg` together.
+   The optional `server.game.telemetry.trigger.actions.enabled = 1` enables
+   game controls. A passphrase in `user.cfg` is stored as plaintext; protect
+   the file. See the [official service documentation](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/)
+   for console commands and other settings. The gateway defaults to game port
+   `2942`; saved custom ports are not changed by updates.
 
 3. Open **Settings** in the dashboard. Under **Local MFD**, choose a network
    interface and port on a trusted network and enable local MFD access. The
    default MFD port is `29421`. Under **MFD fields**, select the values to share.
    Under **Game**, set the game port and enter the telemetry passphrase when
-   the PTU requires authentication. It is protected for the current Windows
+   the game requires authentication. It is protected for the current Windows
    account and used for both telemetry and game-control requests. Apply the
    settings.
 
@@ -132,6 +121,10 @@ Applying settings stops the current run, clears its window/queue and disconnects
 local displays; Start again when ready. If saving fails, the application
 attempts to restore the previous encrypted credentials and warns if restoration
 also fails. Already sent data cannot be recalled.
+If the game rejects the passphrase, collection stops retrying that passphrase;
+update it in settings and start collection again. The dashboard warns if the
+game repeatedly sends the same frame sequence for at least five seconds; the
+warning clears when the sequence changes.
 Receiver protocol or authentication errors are shown in collection status; when
 the MFD is also enabled, remote delivery stops without stopping the local MFD.
 
@@ -174,6 +167,9 @@ to add more library items, or move existing tiles into it. Each card can contain
 up to 16 independently configured values, status indicators, lists and controls.
 The library also offers editable combined templates for observed relationships.
 Templates do not enable fields; unavailable components remain visible.
+SDK-based Quantum travel, Thruster boost and Actor vitals templates are also
+available. Select each needed field in PC MFD settings; vitals shown as a
+percentage also require the corresponding maximum field.
 Observations are correlations, not proof that a command caused a state change.
 Combined cards show values and controls together, with shared availability
 warnings and separate feedback for each control. Existing combined profiles

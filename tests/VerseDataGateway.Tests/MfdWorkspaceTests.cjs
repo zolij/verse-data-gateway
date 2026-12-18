@@ -40,7 +40,7 @@ const profile = revision => ({
   ]
 });
 
-async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false } = {}) {
+async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false } = {}) {
   const elements = new Map();
   function element() {
     const queries = new Map();
@@ -91,6 +91,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       "vehicle.state.power.weapons", "vehicle.state.power.shield_emitters", "vehicle.state.power.engines"]
       .map(path => ({ path, repeated: false, numeric: false, type: path.endsWith(".gear") || path.endsWith(".mode") ? "enum" : "bool" }))
   ] : [];
+  if (withContract) {
+    const field = "actor.state.tracked_contract.details.title";
+    fields.push({ path: field, repeated: false, numeric: false, type: "string" });
+    remote.pages[0].tiles.push({ id: "14a8e3ae-a346-4d86-bdc0-58d0db8984e4",
+      field, label: "Contract", widget: "value", size: "normal", decimals: 2, format: "auto", rules: [] });
+  }
   let actionCatalog = mappedAction ? [{
     action_name: "v_power_toggle_shields", category: "spaceship_power", holdable: false,
     fields: [shieldPower, shieldLevel], enabled: true
@@ -440,6 +446,44 @@ test("all built-in templates render direct, descriptive controls", async () => {
     ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"]
   ]);
   assert.deepEqual(view.actionRequests, []);
+});
+
+test("SDK telemetry templates add only editable fields without triggering actions", async () => {
+  const view = await fixture({ withAction: true });
+  await view.element("edit-profile").click();
+  for (const index of [9, 10, 11]) view.element("preset-results").children[index].click();
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.label), ["Quantum travel", "Thruster boost", "Actor vitals"]);
+  assert.deepEqual(groups.map(group => group.components.map(item => item.field)), [
+    ["vehicle.state.quantum_travel.state", "vehicle.state.quantum_travel.spool_ratio",
+      "vehicle.state.quantum_travel.calibration_ratio", "vehicle.state.quantum_travel.destination.display_name",
+      "vehicle.state.quantum_travel.eta_seconds", "vehicle.state.quantum_travel.remaining_distance_m"],
+    ["vehicle.state.flight.instruments.boost.engaged", "vehicle.state.flight.instruments.boost.output",
+      "vehicle.state.flight.instruments.boost.reserves", "vehicle.state.flight.instruments.boost.critical"],
+    ["actor.vitals.health.current", "actor.vitals.oxygen.current", "actor.vitals.hunger.current",
+      "actor.vitals.thirst.current", "actor.vitals.body_temperature.current", "actor.vitals.heart_rate"]
+  ]);
+  assert.ok(groups.every(group => group.components.every(item => item.widget === "value" && item.format === "auto")));
+  assert.deepEqual(view.actionRequests, []);
+});
+
+test("contract details remain current while their revision is confirmed by fresh frames", async () => {
+  const view = await fixture({ withContract: true });
+  const path = "actor.state.tracked_contract.details.title";
+  const field = { value: "Delivery", age_ms: 10000, last_known: false };
+  const snapshot = { selected_fields: [path], fields: { [path]: field }, last_frame_age_ms: 100 };
+  const card = view.element("custom-cards").children[0];
+  view.workspace.paint(snapshot, true, 0, () => "10 s ago");
+  assert.equal(card.dataset.state, "live");
+  assert.equal(card.children[2].textContent, "CURRENT / RECEIVED 10 s ago");
+  field.last_known = true;
+  view.workspace.paint(snapshot, true, 0, () => "10 s ago");
+  assert.equal(card.dataset.state, "last-known");
+  field.last_known = false;
+  snapshot.last_frame_age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "10 s ago");
+  assert.equal(card.dataset.state, "stale");
 });
 
 test("previously saved template controls remain visible and survive editing", async () => {

@@ -1,17 +1,41 @@
-# PTU game telemetry protocol
+# Game telemetry protocol
 
 This is a development reference for the **game's local gRPC interface**, not
 the gateway's [MFD and receiver APIs](PROTOCOL.md). The repository's
 [`api.proto`](../proto/sc/game/telemetry/v1/api.proto) and
-[`types.proto`](../proto/sc/game/telemetry/v1/types.proto) are reconstructed
-from descriptors embedded in the game executable, not official source files
-or an SDK. They are the field-by-field reference for this
-project; this document is a navigable summary, not an independent schema.
+[`types.proto`](../proto/sc/game/telemetry/v1/types.proto) are unchanged
+copies from the [official SDK sc-5.0.4](https://github.com/cig-oss/starcitizen-sdk/tree/sc-5.0.4),
+commit `6142464dc436238ea2b69ba714de5605272742ea`, for Star Citizen Alpha
+5.0.0. They are subject to the
+[Star Citizen Developer Terms and Licence](licenses/StarCitizen-Developer-Terms.txt).
+This document includes historical PTU observations, not a guarantee of
+compatibility with the released game.
+
+The official definitions were compared with the previously reconstructed
+PTU 5.0.205.26720 definitions. Their package, imports, message and enum
+definitions, field names, numbers, types, labels and explicit presence,
+reserved ranges and names, and RPC input/output and streaming flags match.
+Declaration order and method options were excluded from that comparison.
+This does not establish runtime compatibility.
+
+The SDK says the default stream interval is 50 ms (20 Hz), while the generated
+API reference describes approximately 30 Hz; consumers should not assume a
+fixed frequency. `header.sequence` identifies the built frame and increases
+while the game runs. The dashboard warns after five seconds of repeated
+sequence values and clears the warning when a different sequence arrives.
+The warning does not by itself prove why the frame stopped changing.
+
+The game sends tracked contract details once per revision. Selected details
+are retained until the next details arrive or tracking ends; details from an
+earlier revision are marked last known while the new revision is pending.
+When authentication fails, MFD live-action requests stop sending the rejected
+passphrase and report the failure; the offline action library remains available.
+Update the setting and restart collection to try again.
 
 An earlier descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
 `13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions
 were checked against the corresponding descriptors embedded in that build's
-`Bin64/StarCitizen.exe`. Package, syntax, imports, message and nested enum
+`Bin64/StarCitizen.exe`. The then-reconstructed definitions' package, syntax, imports, message and nested enum
 definitions, field names, numbers, types, labels and explicit presence,
 reserved ranges and names, enum values, and service method input/output and
 streaming flags matched. This comparison does not establish runtime semantics
@@ -31,7 +55,7 @@ custom port `127.0.0.1:29420` with one gRPC service configured. It also reports 
 game-telemetry passphrase being generated and the local services server being
 used. This confirms the game-side service is configured, unlike the earlier
 2026-11-26 log. On 2026-12-18, the embedded descriptors in that build's
-`Bin64/StarCitizen.exe` were compared with the repository descriptors.
+`Bin64/StarCitizen.exe` were compared with the then-reconstructed descriptors.
 Packages, syntax, dependencies, message and enum names, field names, numbers,
 types, labels, presence and oneofs, reserved ranges and names, enum values,
 and service methods and streaming flags matched. The descriptors are not
@@ -384,7 +408,7 @@ are separate from the game schema and are documented in
 ## Telemetry message inventory
 
 In the tables, `?` denotes a field explicitly marked `optional` in the
-reconstructed source; all message fields also have protobuf presence. Names,
+SDK source; all message fields also have protobuf presence. Names,
 tags and type declarations remain definitive in
 [`types.proto`](../proto/sc/game/telemetry/v1/types.proto).
 
@@ -463,7 +487,7 @@ values. Nested enum names are qualified by their containing message.
 | `Countermeasures.CountermeasureType` | `COUNTERMEASURE_TYPE_` | `UNSPECIFIED=0`, `DECOY=1`, `NOISE=2` |
 | `GameEvent.GameEventType` | `GAME_EVENT_TYPE_` | `UNSPECIFIED=0`, `ACTOR_SPAWN=1`, `ACTOR_DEAD=2`, `ACTOR_ENTER_SEAT=3`, `ACTOR_LEAVE_SEAT=4`, `ACTOR_RESPAWN=5`, `ACTOR_DOWNED=6` |
 
-The current reconstructed schema exposes both vehicle master mode and actor
+The SDK schema exposes both vehicle master mode and actor
 operator mode. The action API does not establish that an action and a
 similarly named telemetry field represent the same state.
 
