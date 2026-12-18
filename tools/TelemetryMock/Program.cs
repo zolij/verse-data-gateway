@@ -1,4 +1,5 @@
 using VerseDataGateway.TelemetryMock;
+using VerseDataGateway.Core;
 
 if (args.Length > 1 || (args.Length == 1 &&
     (!int.TryParse(args[0], out var parsed) || parsed is < 1024 or > 65535)))
@@ -8,7 +9,14 @@ if (args.Length > 1 || (args.Length == 1 &&
 }
 
 var port = args.Length == 0 ? 29420 : int.Parse(args[0]);
-await using var app = MockHost.Build(port);
+var passphrase = Environment.GetEnvironmentVariable("VERSE_DATA_GATEWAY_GAME_PASSPHRASE") ?? "";
+try { GameTelemetryAuthorization.Validate(passphrase); }
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine($"Invalid mock passphrase: {ex.Message}");
+    return 1;
+}
+await using var app = MockHost.Build(port, passphrase);
 try { await app.StartAsync(); }
 catch (IOException ex)
 {
@@ -16,6 +24,7 @@ catch (IOException ex)
     return 1;
 }
 Console.WriteLine($"Synthetic game telemetry mock on 127.0.0.1:{port}. Stop with Ctrl+C.");
+Console.WriteLine(passphrase.Length == 0 ? "Mock authentication is disabled." : "Mock authentication is required.");
 Console.WriteLine(MockConsole.Help);
 var state = app.Services.GetRequiredService<MockState>();
 _ = Task.Run(() => MockConsole.RunAsync(state, app.Lifetime.ApplicationStopping));

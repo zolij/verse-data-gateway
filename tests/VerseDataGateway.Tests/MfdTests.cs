@@ -710,7 +710,7 @@ public sealed class MfdTests
         using var response = await http.GetAsync("/api/mfd/action-library", test.Token);
         response.EnsureSuccessStatusCode();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(test.Token));
-        Assert.Equal(112, body.RootElement.GetArrayLength());
+        Assert.Equal(191, body.RootElement.GetArrayLength());
         using var live = await http.GetAsync("/api/mfd/actions", test.Token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, live.StatusCode);
     }

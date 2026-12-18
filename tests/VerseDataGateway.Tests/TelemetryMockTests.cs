@@ -13,6 +13,58 @@ namespace VerseDataGateway.Tests;
 public sealed class TelemetryMockTests
 {
     [Fact]
+    public void MockRejectsInvalidPassphraseAtStartup()
+    {
+        Assert.Throws<ArgumentException>(() => MockHost.Build(0, "invalid\nvalue"));
+        Assert.Throws<ArgumentException>(() => MockHost.Build(0, new string('x', 513)));
+    }
+
+    [Fact]
+    public async Task ConfiguredPassphraseProtectsEveryRpcAndSupportsGatewayClients()
+    {
+        const string passphrase = "mock-test-passphrase";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var app = MockHost.Build(0, passphrase);
+        await app.StartAsync(deadline.Token);
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+        var address = Assert.Single(addresses.Addresses);
+        using var channel = GrpcChannel.ForAddress(address);
+        var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
+
+        foreach (var headers in new Metadata?[]
+        {
+            null, new() { { "authorization", "Bearer incorrect" } },
+            new() { { "authorization", "Bearer " + passphrase }, { "authorization", "Bearer " + passphrase } }
+        })
+        {
+            using var stream = client.TelemetryStream(new(), headers, cancellationToken: deadline.Token);
+            var streamError = await Assert.ThrowsAsync<RpcException>(
+                async () => await stream.ResponseStream.MoveNext(deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, streamError.StatusCode);
+            var catalogError = await Assert.ThrowsAsync<RpcException>(
+                async () => await client.ListTriggerableActionsAsync(new(), headers, cancellationToken: deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, catalogError.StatusCode);
+            var triggerError = await Assert.ThrowsAsync<RpcException>(
+                async () => await client.TriggerGameActionAsync(new() { ActionName = "v_lights_on" },
+                    headers, cancellationToken: deadline.Token));
+            Assert.Equal(StatusCode.Unauthenticated, triggerError.StatusCode);
+        }
+        Assert.False(app.Services.GetRequiredService<MockState>().Frame().Vehicle.State.LightsEnabled);
+
+        var valid = GameTelemetryAuthorization.CreateHeaders(passphrase);
+        using var authorized = client.TelemetryStream(new(), valid, cancellationToken: deadline.Token);
+        Assert.True(await authorized.ResponseStream.MoveNext(deadline.Token));
+        var snapshot = new MfdSnapshotStore(["vehicle.state.lights_enabled"]);
+        snapshot.StartStream();
+        snapshot.Ingest(authorized.ResponseStream.Current);
+        using var actions = new MfdActions(new Uri(address).Port, snapshot, passphrase);
+        Assert.Contains(await actions.ListAsync(deadline.Token), action => action.ActionName == "v_lights_on");
+        var result = await actions.TriggerAsync("v_lights_on", null, dispatch => { dispatch(); return true; }, deadline.Token);
+        Assert.Equal(TriggerGameActionStatus.Ok, result.Status);
+        await NextMatching(authorized.ResponseStream, frame => frame.Vehicle?.State.LightsEnabled == true, deadline.Token);
+    }
+
+    [Fact]
     public async Task GameProtocolStreamsChangingStateAndValidatesActions()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -22,6 +74,9 @@ public sealed class TelemetryMockTests
         using var channel = GrpcChannel.ForAddress(Assert.Single(addresses.Addresses));
         var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
         var catalog = await client.ListTriggerableActionsAsync(new(), cancellationToken: deadline.Token);
+        var catalogWithHeader = await client.ListTriggerableActionsAsync(new(),
+            GameTelemetryAuthorization.CreateHeaders("unused"), cancellationToken: deadline.Token);
+        Assert.Equal(catalog.Actions.Count, catalogWithHeader.Actions.Count);
         Assert.Equal(191, catalog.Actions.Count);
         Assert.Equal(191, catalog.Actions.Select(action => action.ActionName).Distinct().Count());
         var documentation = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GAME-TELEMETRY.md"), deadline.Token);
@@ -247,7 +302,8 @@ public sealed class TelemetryMockTests
     public async Task GatewayReaderConsumesMockStreamAndStops()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var app = MockHost.Build(0);
+        const string passphrase = "reader-test-passphrase";
+        await using var app = MockHost.Build(0, passphrase);
         await app.StartAsync(deadline.Token);
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
         var port = new Uri(Assert.Single(addresses.Addresses)).Port;
@@ -257,7 +313,7 @@ public sealed class TelemetryMockTests
             "vehicle.state.flight.settings.advanced_hud_enabled_nav", "vehicle.state.master_mode.mode"]);
         var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        var reader = new GameTelemetryReader(port);
+        var reader = new GameTelemetryReader(port, passphrase);
         var run = reader.RunAsync([], _ => { }, stop.Token, snapshot.Disconnected, snapshot.StartStream, (frame, payload) =>
         {
             snapshot.Ingest(frame, payload);
