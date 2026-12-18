@@ -284,7 +284,7 @@ attacker may obtain credentials or alter commands. Use only a trusted LAN.
 Remote telemetry receivers have no game-control channel.
 
 `GET /api/mfd/action-library` returns known controls for editing, not a game
-authorization list. It combines the documented PTU 5.0.202.10025 snapshot
+authorization list. It combines the documented PTU 5.0.205.26720 snapshot
 with controls learned from successful live queries, saved in
 `mfd-actions.json` under the gateway data directory. Entries may be outdated.
 The editor can add them even if the corresponding field is not selected;

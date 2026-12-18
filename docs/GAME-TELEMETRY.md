@@ -8,7 +8,7 @@ from descriptors embedded in the game executable, not official source files
 or an SDK. They are the field-by-field reference for this
 project; this document is a navigable summary, not an independent schema.
 
-The last descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
+An earlier descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
 `13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions
 were checked against the corresponding descriptors embedded in that build's
 `Bin64/StarCitizen.exe`. Package, syntax, imports, message and nested enum
@@ -265,7 +265,7 @@ do not receive past events. If a client cannot consume its bounded event
 queue, its stream fails explicitly and must reconnect. Console EOF leaves the
 server running without interactive commands. Stop with Ctrl+C.
 
-The mock lists the 112 actions from the observed catalogue below. It models
+The mock lists the 191 actions from the observed catalogue below. It models
 lights, gear, VTOL, transformation, doors and door locks, IFCS G-safe, ESP,
 proximity assist and coupling, master mode, advanced HUD, light amplification,
 and whole-ship, weapon, thruster and shield power. Their state changes are
@@ -277,9 +277,9 @@ behaves identically. Other listed
 actions return `FAILED` with a message that they are not simulated; they do
 not pretend to succeed. Unknown actions return `UNKNOWN_ACTION`, holds on
 non-holdable actions return `HOLD_NOT_ALLOWED`, and simulated vehicle actions
-on foot return `MAP_INACTIVE`. The catalogue marks only `v_invoke_ping` as
-holdable; it is not otherwise simulated. The mock validates a supplied hold as
-1–5000 ms, matching the gateway's limits rather than asserting game limits.
+on foot return `MAP_INACTIVE`. The five holdable actions in the catalogue are
+not otherwise simulated. The mock validates a supplied hold as 1–5000 ms,
+matching the gateway's limits rather than asserting game limits.
 
 Use the gateway's normal local MFD field selection and pairing to exercise the
 full path, or connect the [terminal viewer](#developer-terminal-viewer) to
@@ -444,11 +444,13 @@ similarly named telemetry field represent the same state.
 ## Observed action catalogue (not part of the proto)
 
 The following is a snapshot from `ListTriggerableActions` on PTU
-`5.0.202.10025`, captured on 2026-11-23. It contains 112 actions in 11
+`5.0.205.26720`, captured on 2026-12-18. It contains 191 actions in 17
 categories. This is a runtime observation, **not an enum or allowlist defined
 by the descriptor**, and may change with the build or game context. Query the
-running game rather than relying on this snapshot. Only `v_invoke_ping` was
-reported as `holdable: true`; all other entries were reported as `false`.
+running game rather than relying on this snapshot. The five holdable actions
+were `foip_viewownplayer`, `v_ifcs_speed_limiter_down`,
+`v_ifcs_speed_limiter_up`, `v_invoke_ping`, and `v_scanning_trigger_scan`;
+all other entries were reported as not holdable.
 
 ```text
 lights_controller (3)
@@ -456,11 +458,15 @@ lights_controller (3)
   v_lights_off
   v_lights_on
 
-player (4)
+player (5)
   mobiglas
   toggle_flashlight
+  toggleEquipHelmet
   v_starmap
   visor_wipe
+
+player_choice (1)
+  pc_pit_inventory
 
 player_emotes (34)
   emote_agree
@@ -498,7 +504,17 @@ player_emotes (34)
   emote_wave
   emote_whistle
 
-seat_general (17)
+player_input_optical_tracking (7)
+  foip_cyclechannel
+  foip_viewownplayer
+  headtrack_enabled
+  headtrack_recenter_device
+  hmd_recenter
+  hmd_theater_mode_toggle
+  hmd_toggle
+
+seat_general (26)
+  v_close_all_doors
   v_eject
   v_emergency_exit
   v_enter_remote_turret_1
@@ -507,6 +523,9 @@ seat_general (17)
   v_light_amplification_off
   v_light_amplification_on
   v_light_amplification_toggle
+  v_lock_all_doors
+  v_lock_all_ports
+  v_open_all_doors
   v_operator_mode_cycle_back
   v_operator_mode_cycle_forward
   v_set_flight_mode
@@ -516,24 +535,29 @@ seat_general (17)
   v_set_refuel_mode
   v_set_salvage_mode
   v_set_scan_mode
-
-spaceship_docking (1)
-  v_toggle_docking_request
-
-spaceship_general (11)
-  v_close_all_doors
-  v_flightready
-  v_lock_all_doors
-  v_lock_all_ports
-  v_open_all_doors
-  v_self_destruct
   v_toggle_all_doorlocks
   v_toggle_all_doors
   v_toggle_all_portlocks
   v_unlock_all_doors
   v_unlock_all_ports
 
-spaceship_movement (27)
+spaceship_docking (1)
+  v_toggle_docking_request
+
+spaceship_general (2)
+  v_flightready
+  v_self_destruct
+
+spaceship_mining (6)
+  v_jettison_volatile_cargo
+  v_mining_use_consumable1
+  v_mining_use_consumable2
+  v_mining_use_consumable3
+  v_mining_use_permanent_modifier
+  v_toggle_mining_laser_type
+
+spaceship_movement (51)
+  v_atc_loading_area_request
   v_atc_request
   v_toggle_landing_system
   v_deploy_landing_system
@@ -541,6 +565,15 @@ spaceship_movement (27)
   v_flight_advanced_hud_off
   v_flight_advanced_hud_on
   v_flight_advanced_hud_toggle
+  v_ifcs_command_off
+  v_ifcs_command_on
+  v_ifcs_command_toggle
+  v_ifcs_core_off
+  v_ifcs_core_on
+  v_ifcs_core_toggle
+  v_ifcs_gravity_compensation_off
+  v_ifcs_gravity_compensation_on
+  v_ifcs_gravity_compensation_toggle
   v_ifcs_toggle_gforce_safety
   v_ifcs_gsafe_on
   v_ifcs_gsafe_off
@@ -548,10 +581,24 @@ spaceship_movement (27)
   v_ifcs_proximity_assist_on
   v_ifcs_proximity_assist_toggle
   v_ifcs_reset_gmeter_max
+  v_ifcs_speed_limiter_down
+  v_ifcs_speed_limiter_off
+  v_ifcs_speed_limiter_on
+  v_ifcs_speed_limiter_toggle
+  v_ifcs_speed_limiter_up
+  v_ifcs_stability_off
+  v_ifcs_stability_on
+  v_ifcs_stability_toggle
+  v_ifcs_throttle_set_normal
+  v_ifcs_throttle_set_sticky
+  v_ifcs_throttle_swap_mode
   v_ifcs_toggle_esp
   v_ifcs_vector_decoupling_off
   v_ifcs_vector_decoupling_on
   v_ifcs_vector_decoupling_toggle
+  v_ifcs_wind_compensation_off
+  v_ifcs_wind_compensation_on
+  v_ifcs_wind_compensation_toggle
   v_master_mode_cycle
   v_master_mode_set_nav
   v_master_mode_set_scm
@@ -582,12 +629,58 @@ spaceship_quantum (1)
 spaceship_radar (1)
   v_invoke_ping
 
+spaceship_salvage (16)
+  tractor_beam_vehicle_decrease_distance
+  tractor_beam_vehicle_increase_distance
+  v_salvage_cycle_modifiers_focused
+  v_salvage_cycle_modifiers_left
+  v_salvage_cycle_modifiers_right
+  v_salvage_cycle_modifiers_structural
+  v_salvage_decrease_beam_spacing
+  v_salvage_focus_all_heads
+  v_salvage_focus_disintegrate
+  v_salvage_focus_fracture
+  v_salvage_focus_left
+  v_salvage_focus_right
+  v_salvage_increase_beam_spacing
+  v_salvage_reset_gimbal
+  v_salvage_toggle_beam_spacing_axis
+  v_salvage_toggle_gimbal_mode
+
+spaceship_scanning (3)
+  v_dec_scan_focus_level
+  v_inc_scan_focus_level
+  v_scanning_trigger_scan
+
 spaceship_target_hailing (1)
   v_target_hail
+
+spaceship_weapons (21)
+  v_weapon_gimbals_state_set_locked
+  v_weapon_gimbals_state_set_unlocked
+  v_weapon_gimbals_state_toggle
+  v_weapon_pip_combination_type_set_combined_weapon_group
+  v_weapon_pip_combination_type_set_single
+  v_weapon_pip_combination_type_toggle
+  v_weapon_pip_fade_off
+  v_weapon_pip_fade_on
+  v_weapon_pip_fade_toggle
+  v_weapon_pip_prec_line_off
+  v_weapon_pip_prec_line_on
+  v_weapon_pip_prec_line_toggle
+  v_weapon_pip_set_lag
+  v_weapon_pip_set_lead
+  v_weapon_pip_toggle_lead_lag
+  v_weapon_staggered_fire_off
+  v_weapon_staggered_fire_on
+  v_weapon_staggered_fire_toggle
+  v_weapon_ui_scale_off
+  v_weapon_ui_scale_on
+  v_weapon_ui_scale_toggle
 ```
 
 For live test results and their limitations, see
-[Action and stream observations](#action-and-stream-observations). The game
+[Authenticated live check](#authenticated-live-check). The game
 controls permission and other operational constraints are described in the
 [setup guide](../README.md#windows-quick-start) and
 [gateway protocol](PROTOCOL.md#game-controls).

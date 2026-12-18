@@ -22,8 +22,8 @@ public sealed class TelemetryMockTests
         using var channel = GrpcChannel.ForAddress(Assert.Single(addresses.Addresses));
         var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
         var catalog = await client.ListTriggerableActionsAsync(new(), cancellationToken: deadline.Token);
-        Assert.Equal(112, catalog.Actions.Count);
-        Assert.Equal(112, catalog.Actions.Select(action => action.ActionName).Distinct().Count());
+        Assert.Equal(191, catalog.Actions.Count);
+        Assert.Equal(191, catalog.Actions.Select(action => action.ActionName).Distinct().Count());
         var documentation = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GAME-TELEMETRY.md"), deadline.Token);
         var catalogSection = documentation.Split("## Observed action catalogue", StringSplitOptions.None)[1];
         var lines = catalogSection.Split("```text", StringSplitOptions.None)[1]
@@ -40,8 +40,11 @@ public sealed class TelemetryMockTests
         Assert.Equal(documented.Count, catalog.Actions.Count);
         foreach (var action in catalog.Actions)
             Assert.Equal(documented[action.ActionName], action.Category);
-        var ping = Assert.Single(catalog.Actions, action => action.Holdable);
-        Assert.Equal("v_invoke_ping", ping.ActionName);
+        Assert.Equal(new[]
+        {
+            "foip_viewownplayer", "v_ifcs_speed_limiter_down", "v_ifcs_speed_limiter_up",
+            "v_invoke_ping", "v_scanning_trigger_scan"
+        }, catalog.Actions.Where(action => action.Holdable).Select(action => action.ActionName).Order());
         Assert.Contains(catalog.Actions, action => action.ActionName == "v_lights_on" && action.Category == "lights_controller");
 
         using var stream = client.TelemetryStream(new(), cancellationToken: deadline.Token);
