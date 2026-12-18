@@ -472,8 +472,12 @@ const MfdWorkspace = (() => {
         continue;
       }
       const age = Number.isFinite(field.age_ms) ? field.age_ms + elapsed : NaN;
+      const contractCurrent = tile.field.startsWith("actor.state.tracked_contract.details.") &&
+        Number.isFinite(age) && Number.isFinite(snapshot.last_frame_age_ms) &&
+        snapshot.last_frame_age_ms + elapsed < 2000;
+      const fresh = contractCurrent || Number.isFinite(age) && age < 2000;
       const state = !online ? "OFFLINE / LAST KNOWN" : field.last_known ? "LAST KNOWN" : field.value === null ? "UNKNOWN" :
-        history ? "HISTORY" : !Number.isFinite(age) ? "AGE UNKNOWN" : age >= 2000 ? "STALE" : "LIVE";
+        history ? "HISTORY" : contractCurrent ? "CURRENT" : !Number.isFinite(age) ? "AGE UNKNOWN" : !fresh ? "STALE" : "LIVE";
       const rule = tile.widget === "status" && field.value !== null
         ? tile.rules.find(item => item.value === String(field.value)) : null;
       if (tile.widget === "list" && Array.isArray(field.value)) {
@@ -495,8 +499,8 @@ const MfdWorkspace = (() => {
           : MfdPresentation.format(field.value, tile.decimals, mode, maximumValue, definition?.type));
         delete value.dataset.signature;
       }
-      if (rule && online && !field.last_known && age < 2000) card.dataset.color = rule.color;
-      meta.textContent = state + " / " + ageText(age);
+      if (rule && online && !field.last_known && fresh) card.dataset.color = rule.color;
+      meta.textContent = state + " / " + (contractCurrent ? "RECEIVED " : "") + ageText(age);
       if (history && snapshot.events_dropped > 0) {
         meta.textContent += " / " + snapshot.events_dropped + " EARLIER EVENTS DROPPED";
         card.dataset.color = "amber";
@@ -505,7 +509,7 @@ const MfdWorkspace = (() => {
         meta.textContent = "PERCENTAGE UNAVAILABLE / " + meta.textContent +
           " / Enable and receive matching " + (definition?.maximum_field ?? "maximum field");
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
-        field.value === null || needsMaximum && !rule ? "unavailable" : !history && (!Number.isFinite(age) || age >= 2000) ? "stale" : "live";
+        field.value === null || needsMaximum && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
     }
     for (const { tile, summary, kind } of groups.values()) {
       if (kind === "power" && !draft) {

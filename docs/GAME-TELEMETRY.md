@@ -407,7 +407,7 @@ are separate from the game schema and are documented in
 ## Telemetry message inventory
 
 In the tables, `?` denotes a field explicitly marked `optional` in the
-reconstructed source; all message fields also have protobuf presence. Names,
+SDK source; all message fields also have protobuf presence. Names,
 tags and type declarations remain definitive in
 [`types.proto`](../proto/sc/game/telemetry/v1/types.proto).
 
@@ -486,7 +486,7 @@ values. Nested enum names are qualified by their containing message.
 | `Countermeasures.CountermeasureType` | `COUNTERMEASURE_TYPE_` | `UNSPECIFIED=0`, `DECOY=1`, `NOISE=2` |
 | `GameEvent.GameEventType` | `GAME_EVENT_TYPE_` | `UNSPECIFIED=0`, `ACTOR_SPAWN=1`, `ACTOR_DEAD=2`, `ACTOR_ENTER_SEAT=3`, `ACTOR_LEAVE_SEAT=4`, `ACTOR_RESPAWN=5`, `ACTOR_DOWNED=6` |
 
-The current reconstructed schema exposes both vehicle master mode and actor
+The SDK schema exposes both vehicle master mode and actor
 operator mode. The action API does not establish that an action and a
 similarly named telemetry field represent the same state.
 
