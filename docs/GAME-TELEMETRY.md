@@ -8,9 +8,9 @@ from descriptors embedded in the game executable, not official source files
 or an SDK. They are the field-by-field reference for this
 project; this document is a navigable summary, not an independent schema.
 
-The installed PTU manifest reports `5.0.202.46035` (changelist `13284307`,
-build date 2026-11-25). On 2026-11-30 both repository definitions were checked
-against the corresponding descriptors embedded in that build's
+The last descriptor-checked PTU manifest reported `5.0.202.46035` (changelist
+`13284307`, build date 2026-11-25). On 2026-11-30 both repository definitions
+were checked against the corresponding descriptors embedded in that build's
 `Bin64/StarCitizen.exe`. Package, syntax, imports, message and nested enum
 definitions, field names, numbers, types, labels and explicit presence,
 reserved ranges and names, enum values, and service method input/output and
@@ -25,14 +25,16 @@ fuel and altitude now have explicit scalar presence. The service methods and
 action messages are unchanged. The descriptors do not specify which data is
 actually emitted or which actions are available.
 
-The latest local game log from 2026-11-26 reports that no Star Engine services
-started and no gRPC services were configured, despite the telemetry setting
-being read. The local telemetry service and action catalogue therefore were not
-validated against this build. The cause is unknown. All live observations
-below refer to the earlier `5.0.202.10025` build, not the current schema.
-The PTU archive also contains telemetry configuration files and a default
-action-map entry, but their names and static contents do not establish the
-gRPC action catalogue or the availability of this service.
+The PTU `5.0.205.26720` manifest and local game log were checked on 2026-12-18.
+The log records `sc.game.telemetry.v1.GameTelemetryService` registered at
+`127.0.0.1:29420` with one gRPC service configured. It also reports a
+game-telemetry passphrase being generated and the local services server being
+used. This confirms the game-side service is configured, unlike the earlier
+2026-11-26 log; it does not establish that a client stream or either action RPC
+succeeds. The repository schema has not been descriptor-checked against
+`5.0.205.26720`, and its runtime action catalogue has not been observed on that
+build. The stream and action observations below remain specific to the stated
+`5.0.202.10025` session.
 
 ## Five-minute stream observation
 
