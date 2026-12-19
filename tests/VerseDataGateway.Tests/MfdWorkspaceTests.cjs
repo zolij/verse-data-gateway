@@ -55,8 +55,8 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       setAttribute() {},
       focus() {},
       select() {},
-      close() {},
-      showModal() {},
+      close() { this.open = false; },
+      showModal() { this.open = true; },
       addEventListener(type, callback) { this.listeners.set(type, callback); },
       click() { return this.listeners.get("click")?.(); },
       querySelector(selector) {
@@ -77,7 +77,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     }
     return elements.get(id);
   };
-  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
+  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
   const actionRequests = [];
   const savedBodies = [];
   const exports = [];
@@ -171,7 +171,10 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     Option: function (text, value) { return Object.assign(element(), { textContent: text, value }); },
     setInterval: callback => { poll = callback; }, setTimeout() {},
     fetch: async (url, options) => {
-      if (url.endsWith("/fields")) return response(200, fields);
+      if (url.endsWith("/fields")) {
+        if (failedFields) { failedFields = false; return response(503, { message: "Field catalog unavailable" }); }
+        return response(200, fields);
+      }
       if (url.endsWith("/events")) return response(200, [enter]);
       if (url.endsWith("/actions")) return gameUnavailable
         ? response(503, { message: "Game unavailable" }) : response(200, actionCatalog);
@@ -243,6 +246,8 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   assert.equal(getElement("page-title").textContent, startEmpty ? "Your flight deck" : "Flight");
   return {
     workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies, exports,
+    setFields: value => { fields.splice(0, fields.length, ...value); },
+    failNextFields: () => { failedFields = true; },
     setActions: value => { actionCatalog = value; },
     changeActionCatalog: () => { actionCatalog = actionCatalog.map(action => ({ ...action, mapping_verified: true })); },
     update: () => { remote = profile(2); },
@@ -946,7 +951,7 @@ for (const preference of [null, { profile: "ship", page: "flight" }]) {
 
 test("starter layouts show missing fields and create an unsaved, editable flight draft", async () => {
   const view = await fixture({ preference: null, startEmpty: true });
-  view.element("new-profile").click();
+  await view.element("new-profile").click();
   assert.match(view.element("starter-contents").textContent, /Flight instruments.*System power/);
   assert.match(view.element("starter-readiness").textContent, /not shared on the PC/);
   assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes("vehicle.state.flight.instruments.speed")));
@@ -964,7 +969,7 @@ test("starter layouts show missing fields and create an unsaved, editable flight
 test("life support and empty starters create the selected layout without sharing fields", async () => {
   for (const [choice, name, count] of [["actor", "Life support", 2], ["empty", "My MFD", 0]]) {
     const view = await fixture({ preference: null, startEmpty: true });
-    view.element("new-profile").click();
+    await view.element("new-profile").click();
     view.element("starter-" + choice).click();
     assert.equal(view.element("starter-" + choice).listeners.has("click"), true);
     await view.element("create-starter").click();
@@ -984,7 +989,7 @@ test("starter preview distinguishes fully shared fields and cancellation leaves 
     "actor.vitals.gravity", "actor.vitals.pressure"
   ];
   const view = await fixture({ extraFields: paths.map(path => ({ path, repeated: false, numeric: true })) });
-  view.element("new-profile").click();
+  await view.element("new-profile").click();
   view.element("starter-actor").click();
   assert.match(view.element("starter-readiness").textContent, /All listed fields are shared.*may not provide/);
   assert.equal(view.element("starter-missing-details").hidden, true);
@@ -994,9 +999,35 @@ test("starter preview distinguishes fully shared fields and cancellation leaves 
   assert.equal(view.savedBodies.length, 0);
 });
 
+test("starter preview refreshes shared fields whenever it is opened", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  const speed = "vehicle.state.flight.instruments.speed";
+  await view.element("new-profile").click();
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes(speed)));
+  view.element("cancel-starter").click();
+  view.setFields([{ path: speed, repeated: false, numeric: true }]);
+  await view.element("new-profile").click();
+  assert.equal(view.element("starter-missing").children.some(item => item.textContent.includes(speed)), false);
+  view.element("cancel-starter").click();
+  view.setFields([]);
+  await view.element("new-profile").click();
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes(speed)));
+});
+
+test("starter preview reports a field refresh failure without opening stale data", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  view.failNextFields();
+  await view.element("new-profile").click();
+  assert.notEqual(view.element("starter-dialog").open, true);
+  assert.match(view.element("workspace-message").textContent, /Field catalog unavailable/);
+  await view.element("new-profile").click();
+  assert.equal(view.element("starter-dialog").open, true);
+  assert.equal(view.element("workspace-message").textContent, "");
+});
+
 test("draft save errors remain visible in the editor", async () => {
   const view = await fixture({ preference: null, startEmpty: true });
-  view.element("new-profile").click();
+  await view.element("new-profile").click();
   view.element("starter-empty").click();
   await view.element("create-starter").click();
   view.element("profile-name").listeners.get("input")({ target: { value: "" } });
@@ -1009,7 +1040,7 @@ test("draft save errors remain visible in the editor", async () => {
 
 test("a draft can be exported from the editor without saving it", async () => {
   const view = await fixture({ preference: null, startEmpty: true });
-  view.element("new-profile").click();
+  await view.element("new-profile").click();
   view.element("starter-actor").click();
   await view.element("create-starter").click();
   await view.element("export-draft").click();

@@ -1169,9 +1169,13 @@ const MfdWorkspace = (() => {
     });
     $("new-profile").addEventListener("click", () => {
       if (busy || draft || summaries.length >= limits.profiles) return;
-      selectedStarter = "flight";
-      renderStarter();
-      $("starter-dialog").showModal();
+      return run(async () => {
+        catalog = (await api("fields")).data;
+        selectedStarter = "flight";
+        renderStarter();
+        notice("");
+        $("starter-dialog").showModal();
+      });
     });
     $("empty-create").addEventListener("click", () => $("new-profile").click());
     $("empty-edit").addEventListener("click", () => $("edit-profile").click());
