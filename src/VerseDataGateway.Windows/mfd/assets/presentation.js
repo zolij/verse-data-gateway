@@ -2,7 +2,7 @@
 
 const MfdPresentation = (() => {
   function readable(text) {
-    return text.replace(/^(VEHICLE_COMPONENT_DEPLOYMENT_STATE|VEHICLE_MASTER_MODE|ACTOR_LOCOMOTION_STATE|ACTOR_CREW_ROLE|DOOR_OPEN_STATE|DOOR_LOCK_STATE|ANNUNCIATOR_STATE|VEHICLE_TYPE|COUNTERMEASURE_TYPE|GAME_EVENT_TYPE|QUANTUM_TRAVEL_STATE)_/, "")
+    return text.replace(/^(VEHICLE_COMPONENT_DEPLOYMENT_STATE|VEHICLE_MASTER_MODE|ACTOR_LOCOMOTION_STATE|ACTOR_CREW_ROLE|ACTOR_OPERATOR_MODE|DOOR_OPEN_STATE|DOOR_LOCK_STATE|ANNUNCIATOR_STATE|VEHICLE_TYPE|COUNTERMEASURE_TYPE|GAME_EVENT_TYPE|QUANTUM_TRAVEL_STATE|GAME_STATE)_/, "")
       .replace(/_/g, " ").toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
   }
 
@@ -16,11 +16,20 @@ const MfdPresentation = (() => {
       validMaximum(maximum.value) ? maximum.value : null;
   }
 
+  function timestamp(value) {
+    if (typeof value !== "number" && (typeof value !== "string" || !/^-?\d+$/.test(value))) return null;
+    const milliseconds = Number(value);
+    if (!Number.isSafeInteger(milliseconds)) return null;
+    const date = new Date(milliseconds);
+    return Number.isFinite(date.getTime()) ? date.toISOString().replace("T", " ").replace("Z", " UTC") : null;
+  }
+
   function format(value, decimals, mode = "number", maximum = null, type = null) {
-    if (!["number", "percent_fraction", "percent", "percent_max"].includes(mode))
+    if (!["number", "percent_fraction", "percent", "percent_max", "timestamp_utc"].includes(mode))
       throw new Error("Unsupported display format.");
     if (value === null || value === undefined) return "Unknown";
     if (Array.isArray(value)) return value.length ? value.map(item => format(item, decimals, mode, maximum, type)).join(" / ") : "None";
+    if (mode === "timestamp_utc") return timestamp(value) ?? "Unavailable";
     if (typeof value === "number") {
       if (!Number.isFinite(value)) return "Unknown";
       if (mode === "percent_max" && !validMaximum(maximum)) return "Unavailable";
@@ -32,9 +41,10 @@ const MfdPresentation = (() => {
       }).format(scaled);
     }
     if (typeof value === "boolean") return value ? "Yes" : "No";
-    if (typeof value === "string") return value ? (type === "enum" ? readable(value) : value) : "Empty";
+    if (typeof value === "string") return value ? (type === "enum"
+      ? readable(value).replace(/\b(?:Scm|Eva|Vtol|Hud|Ifcs|Uec)\b/g, match => match.toUpperCase()) : value) : "Empty";
     return "Unavailable";
   }
 
-  return { readable, format, validMaximum, maximumValue };
+  return { readable, format, validMaximum, maximumValue, timestamp };
 })();

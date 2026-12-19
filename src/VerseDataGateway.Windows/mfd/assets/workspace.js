@@ -5,15 +5,24 @@ const MfdWorkspace = (() => {
   const limits = { profiles: 32, pages: 16, tiles: 64, components: 16, bytes: 512 * 1024 };
   const colors = ["neutral", "green", "amber", "red", "blue"];
   const presets = [
-    { label: "Vehicle lights", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
-    { label: "Landing gear", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
-    { label: "G-safe", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"] },
-    { label: "Coupled flight", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"] },
-    { label: "Master mode", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"] },
-    { label: "Advanced HUD", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
-    { label: "Flight light amplification", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
-    { label: "System power", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
-    { label: "Quantum travel", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
+    { label: "Vehicle lights", description: "See and toggle exterior lights.", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
+    { label: "Landing gear", description: "See gear deployment and toggle it.", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
+    { label: "G-safe", description: "See and toggle G-force protection.", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
+      ["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
+      ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]
+    ] },
+    { label: "Coupled flight", description: "See and toggle coupled flight.", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
+      ["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
+      ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]
+    ] },
+    { label: "Master mode", description: "See the current mode and spool status; cycle modes.", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
+      ["vehicle.state.master_mode.mode", "Master mode"],
+      ["vehicle.state.master_mode.spooled", "Spooled"]
+    ] },
+    { label: "Advanced HUD", description: "See and toggle the HUD for the current SCM or NAV mode.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
+    { label: "Flight light amplification", description: "See and toggle cockpit night vision.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
+    { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
+    { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
       ["vehicle.state.quantum_travel.state", "Drive state"],
       ["vehicle.state.quantum_travel.spool_ratio", "Spool"],
       ["vehicle.state.quantum_travel.calibration_ratio", "Calibration"],
@@ -21,21 +30,70 @@ const MfdWorkspace = (() => {
       ["vehicle.state.quantum_travel.eta_seconds", "ETA (s)"],
       ["vehicle.state.quantum_travel.remaining_distance_m", "Distance (m)"]
     ] },
-    { label: "Thruster boost", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
+    { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
       ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
       ["vehicle.state.flight.instruments.boost.output", "Output"],
       ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
       ["vehicle.state.flight.instruments.boost.critical", "Critical"]
     ] },
-    { label: "Actor vitals", field: "actor.vitals.health.current", actions: [], fields: [
+    { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], fields: [
       ["actor.vitals.health.current", "Health"],
-      ["actor.vitals.oxygen.current", "Oxygen"],
+      ["actor.vitals.oxygen.current", "Blood oxygen"],
       ["actor.vitals.hunger.current", "Hunger"],
-      ["actor.vitals.thirst.current", "Thirst"],
+      ["actor.vitals.thirst.current", "Hydration"],
       ["actor.vitals.body_temperature.current", "Temperature (C)"],
       ["actor.vitals.heart_rate", "Heart rate (bpm)"]
+    ], requires: [
+      ["actor.vitals.health.max", "Health maximum"], ["actor.vitals.oxygen.max", "Blood oxygen maximum"],
+      ["actor.vitals.hunger.max", "Hunger maximum"], ["actor.vitals.thirst.max", "Hydration maximum"]
+    ] },
+    { label: "Fuel reserves", description: "Monitor hydrogen and quantum fuel.", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
+      ["vehicle.state.flight.instruments.hydrogen_fuel", "Hydrogen"],
+      ["vehicle.state.flight.instruments.quantum_fuel", "Quantum"]
+    ] },
+    { label: "Vehicle condition", description: "Monitor overall health and shield strength.", field: "vehicle.state.health", actions: [], fields: [
+      ["vehicle.state.health", "Hull and items"],
+      ["vehicle.state.shields.level", "Shield level"],
+      ["vehicle.state.shields.faces", "Shield faces", "list"]
+    ] },
+    { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
+      ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
+      ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
+      ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
+      ["vehicle.state.flight.instruments.vertical_speed_indicator", "Vertical speed (m/s)"],
+      ["vehicle.state.flight.instruments.heading", "Heading (degrees)"],
+      ["vehicle.state.flight.instruments.g_meter.current", "G-force"],
+      ["vehicle.state.flight.instruments.g_meter.max", "Peak G-force"]
+    ] },
+    { label: "Actor environment", description: "Monitor the atmosphere, radiation and gravity around you.", field: "actor.environment.external_temperature", actions: [], fields: [
+      ["actor.environment.external_temperature", "External temperature (C)"],
+      ["actor.environment.ambient_radiation_rate", "Radiation rate"],
+      ["actor.environment.breathable_atmosphere", "Breathable atmosphere"],
+      ["actor.vitals.gravity", "Gravity (G)"],
+      ["actor.vitals.pressure", "Pressure (atm)"]
+    ] },
+    { label: "Tracked contract", description: "See the tracked contract, objective and progress.", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
+      ["actor.state.tracked_contract.details.title", "Contract"],
+      ["actor.state.tracked_contract.details.giver_name", "Giver"],
+      ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
+      ["actor.state.tracked_contract.details.objectives_completed", "Completed"],
+      ["actor.state.tracked_contract.details.objectives_total", "Total"],
+      ["actor.state.tracked_contract.details.ends_at_unix_ms", "Expires (UTC)"]
     ] }
   ];
+  const starters = {
+    flight: {
+      name: "Flight deck",
+      description: "Flight instruments, fuel, vehicle condition and essential ship controls.",
+      presets: ["Flight instruments", "Fuel reserves", "Vehicle condition", "Landing gear", "Vehicle lights", "System power"]
+    },
+    actor: {
+      name: "Life support",
+      description: "Your vital signs and the environment around you.",
+      presets: ["Actor vitals", "Actor environment"]
+    },
+    empty: { name: "My MFD", description: "Start with an empty page and choose every instrument yourself.", presets: [] }
+  };
   const presetActionLabels = {
     v_lights: "Toggle", v_lights_on: "On", v_lights_off: "Off",
     v_toggle_landing_system: "Toggle", v_deploy_landing_system: "Deploy", v_retract_landing_system: "Retract",
@@ -51,7 +109,7 @@ const MfdWorkspace = (() => {
   const presetBooleanLabels = {
     "Vehicle lights": ["On", "Off"],
     "G-safe": ["Active", "Inactive"],
-    "Coupled flight": ["Active", "Inactive"],
+    "Coupled flight": ["Coupled", "Decoupled"],
     "Advanced HUD": ["On", "Off"],
     "Flight light amplification": ["On", "Off"],
     "System power": ["On", "Off"]
@@ -65,6 +123,10 @@ const MfdWorkspace = (() => {
     ["vehicle.state.power.shield_emitters", "Shield emitter"],
     ["vehicle.state.power.engines", "Engines"]
   ];
+  function presetFields(preset) {
+    return preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
+      preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
+  }
   function groupKind(tile) {
     if (tile.widget !== "combined") return null;
     const fields = tile.components.filter(item => item.widget === "value").map(item => item.field);
@@ -82,7 +144,7 @@ const MfdWorkspace = (() => {
   }
   let getToken, repaint;
   let catalog = [], actions = [], actionLibrary = [], actionError = "", libraryError = "", summaries = [], saved = null, draft = null, pageId = null;
-  let actionFeedback = new Map(), actionPending = new Set();
+  let actionFeedback = new Map(), actionPending = new Set(), selectedStarter = "flight";
   let cards = new Map(), groups = new Map(), busy = false, polling = false, etag = null, epoch = 0, viewVersion = 0;
   let tileId = null, tileParent = null, selectedGroup = null, preference = null;
   let preferenceWarning = "";
@@ -98,6 +160,8 @@ const MfdWorkspace = (() => {
   function notice(message, error = false) {
     $("workspace-message").textContent = [message, preferenceWarning].filter(Boolean).join(" ");
     $("workspace-message").classList.toggle("error", error || !!preferenceWarning);
+    $("editor-error").textContent = error || preferenceWarning ? $("workspace-message").textContent : "";
+    $("editor-error").hidden = !$("editor-error").textContent;
   }
   const clone = value => JSON.parse(JSON.stringify(value));
   function uuid() {
@@ -106,6 +170,34 @@ const MfdWorkspace = (() => {
     bytes[8] = (bytes[8] & 63) | 128;
     const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  function presetTile(preset) {
+    const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
+    return { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
+      ...presetFields(preset).map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
+      ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
+    ] };
+  }
+  function renderStarter() {
+    const starter = starters[selectedStarter];
+    for (const id of Object.keys(starters))
+      $("starter-" + id).setAttribute("aria-pressed", String(id === selectedStarter));
+    $("starter-description").textContent = starter.description;
+    const chosen = starter.presets.map(name => presets.find(preset => preset.label === name));
+    $("starter-contents").textContent = chosen.length ? "Includes: " + chosen.map(item => item.label).join(", ") + "." : "No instruments are added.";
+    const shared = new Set(catalog.map(field => field.path));
+    const missing = new Map();
+    for (const preset of chosen)
+      for (const [path, name] of [...presetFields(preset), ...(preset.requires ?? [])])
+        if (!shared.has(path)) missing.set(path, name);
+    const list = $("starter-missing");
+    list.replaceChildren();
+    for (const [path, name] of missing)
+      list.append(node("li", "", name + " — " + path));
+    $("starter-readiness").textContent = missing.size
+      ? missing.size + " required or optional fields are not shared on the PC. Add them in gateway settings if needed; values may still be unavailable in game."
+      : chosen.length ? "All listed fields are shared on the PC. The game may not provide every value." : "You can add instruments and controls in the editor.";
+    $("starter-missing-details").hidden = !missing.size;
   }
   const readable = MfdPresentation.readable;
   const actionLabel = name => readable(name.replace(/^v_/, ""));
@@ -139,6 +231,8 @@ const MfdWorkspace = (() => {
   function controls() {
     const editing = draft !== null;
     MfdFocus.update(!busy && !editing && !!saved, !editing && !!saved);
+    $("dashboard").classList.toggle("editing", editing);
+    $("editor-actions").hidden = !editing;
     $("editor-toolbar").hidden = !editing;
     $("field-library").hidden = !editing;
     $("workspace-message").setAttribute("aria-busy", String(busy));
@@ -149,6 +243,8 @@ const MfdWorkspace = (() => {
     $("copy-profile").disabled ||= summaries.length >= limits.profiles;
     $("export-profile").disabled = busy || !profile();
     $("new-profile").disabled = busy || editing || summaries.length >= limits.profiles;
+    $("empty-create").disabled = $("new-profile").disabled;
+    $("empty-edit").disabled = $("edit-profile").disabled;
     $("import-profile").disabled = busy || editing || summaries.length >= limits.profiles;
     $("add-page").disabled = busy || (draft?.pages.length ?? 0) >= limits.pages;
     $("delete-page").disabled = busy || (draft?.pages.length ?? 0) <= 1;
@@ -176,8 +272,12 @@ const MfdWorkspace = (() => {
       if (error.status === 412 && draft) $("conflict-actions").hidden = false;
     } finally {
       busy = false; controls(); repaint?.();
-      if (focusTile && focusLabel && !$("tile-dialog").open)
-        $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`)?.focus();
+      if (focusTile && focusLabel && !$("tile-dialog").open) {
+        const target = $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`);
+        const menu = target?.closest(".tile-menu");
+        if (menu) menu.open = true;
+        target?.focus();
+      }
     }
   }
   function remember() {
@@ -231,7 +331,11 @@ const MfdWorkspace = (() => {
     $("empty-display").hidden = !!page()?.tiles.length;
     $("empty-display").querySelector("h3").textContent = !current ? "Create your first MFD." : draft ? "Choose your instruments." : "This page is a blank canvas.";
     $("empty-display").querySelector("p").textContent = !current ? "Choose the data and controls that matter to you." :
-      draft ? "Add a field, control or combined template from the library." : "Select EDIT to add your own telemetry tiles.";
+      draft ? "Add a field, control or combined template from the library." : "Select Edit layout to add your own telemetry tiles.";
+    $("empty-create").hidden = !!current;
+    $("empty-edit").hidden = !current || !!draft;
+    $("empty-add").hidden = !draft;
+    $("library-jump").hidden = !draft;
     cards = new Map();
     groups = new Map();
     $("custom-cards").replaceChildren();
@@ -405,12 +509,12 @@ const MfdWorkspace = (() => {
         if (checkbox.checked)
           accepted = MfdPageTriggers.assign(draft.pages, pageId, type, (oldPage, newPage) =>
             window.confirm('Move "' + readable(type) + '" from "' + oldPage.name + '" to "' + newPage.name +
-              '"? The old page will lose this trigger. Save to PC to publish the change.'));
+              '"? The old page will lose this trigger. Save display to publish the change.'));
         else page().trigger_events = (page().trigger_events ?? []).filter(event => event !== type);
         renderTriggers();
         controls();
         $("trigger-options").querySelector('[data-event="' + CSS.escape(type) + '"]')?.focus();
-        notice(accepted ? "Page triggers updated in the draft. Save to PC to activate them." : "Trigger unchanged.");
+        notice(accepted ? "Page triggers updated in the draft. Save display to activate them." : "Trigger unchanged.");
       });
       option.append(checkbox, description);
       $("trigger-options").append(option);
@@ -462,6 +566,7 @@ const MfdWorkspace = (() => {
       const maximum = selected.has(definition?.maximum_field) ? snapshot?.fields?.[definition.maximum_field] : null;
       const maximumValue = MfdPresentation.maximumValue(field, maximum);
       const needsMaximum = mode === "percent_max" && field?.value != null && !MfdPresentation.validMaximum(maximumValue);
+      const invalidTimestamp = mode === "timestamp_utc" && field?.value != null && MfdPresentation.timestamp(field.value) === null;
       const history = tile.field === "events.events.type";
       card.dataset.color = "neutral";
       if (!selected.has(tile.field) || !field) {
@@ -484,7 +589,12 @@ const MfdWorkspace = (() => {
         const signature = JSON.stringify([field.value, mode, tile.decimals, definition?.type]);
         if (value.dataset.signature !== signature) {
           value.replaceChildren();
-          for (const item of field.value) value.append(node("div", "list-value", MfdPresentation.format(item, tile.decimals, mode, null, definition?.type)));
+          const faces = tile.field === "vehicle.state.shields.faces"
+            ? { 1: ["Bubble"], 2: ["Front", "Back"], 4: ["Front", "Back", "Left", "Right"] }[field.value.length] : null;
+          for (const [index, item] of field.value.entries()) {
+            const formatted = MfdPresentation.format(item, tile.decimals, mode, null, definition?.type);
+            value.append(node("div", "list-value", faces ? faces[index] + " / " + formatted : formatted));
+          }
           if (!field.value.length) value.textContent = "None";
           value.dataset.signature = signature;
         }
@@ -508,8 +618,9 @@ const MfdWorkspace = (() => {
       if (needsMaximum && !rule)
         meta.textContent = "PERCENTAGE UNAVAILABLE / " + meta.textContent +
           " / Enable and receive matching " + (definition?.maximum_field ?? "maximum field");
+      if (invalidTimestamp && !rule) meta.textContent = "INVALID UTC TIMESTAMP / " + meta.textContent;
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
-        field.value === null || needsMaximum && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
+        field.value === null || (needsMaximum || invalidTimestamp) && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
     }
     for (const { tile, summary, kind } of groups.values()) {
       if (kind === "power" && !draft) {
@@ -550,7 +661,11 @@ const MfdWorkspace = (() => {
         navEntry.card.hidden = current !== hudNav;
         if (!current) {
           modeEntry.value.textContent = "Mode unavailable";
-          modeEntry.meta.textContent = "Select and receive a current SCM or NAV master mode";
+          modeEntry.meta.textContent = !online ? "Game disconnected" : !selected.has(masterField)
+            ? "Enable master mode on the PC" : !mode || mode.value == null ||
+                mode.value === "VEHICLE_MASTER_MODE_UNSPECIFIED" || mode.last_known || !Number.isFinite(age) || age >= 2000
+              ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
+          modeEntry.card.dataset.state = "unavailable";
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");
@@ -672,6 +787,9 @@ const MfdWorkspace = (() => {
   // Editor functions are kept separate from the telemetry paint path.
   function addTileControls(card, tile, parent = null) {
     const controls = node("div", "tile-controls");
+    const menu = node("details", "tile-menu");
+    const summary = node("summary", "", "Edit " + tile.label);
+    menu.append(summary);
     const handle = node("button", "drag-handle", "MOVE / DRAG OR ARROW KEYS");
     handle.type = "button";
     handle.setAttribute("aria-label", "Move " + tile.label + " with drag or arrow keys");
@@ -757,7 +875,8 @@ const MfdWorkspace = (() => {
       button.addEventListener("click", () => run(action));
       controls.append(button);
     }
-    card.append(controls);
+    menu.append(controls);
+    card.append(menu);
   }
   function moveTile(id, delta, parent = null) {
     const tiles = parent ? parent.components : page().tiles;
@@ -772,30 +891,50 @@ const MfdWorkspace = (() => {
   function renderLibrary() {
     const query = $("field-search").value.toLowerCase().trim();
     $("preset-results").replaceChildren(node("h3", "", "COMBINED TEMPLATES"));
+    const shared = new Set(catalog.map(field => field.path));
+    let matches = 0;
     for (const preset of presets) {
-      if (query && !(preset.label + " " + preset.field + " " + preset.actions.join(" ") + " " +
-          (preset.fields ?? []).flat().join(" ")).toLowerCase().includes(query)) continue;
-      const button = node("button", "field-item");
+      const fields = presetFields(preset);
+      const needed = [...fields, ...(preset.requires ?? [])];
+      if (query && !(preset.label + " " + preset.description + " " + preset.actions.join(" ") + " " +
+          needed.flat().join(" ")).toLowerCase().includes(query)) continue;
+      matches++;
+      const card = node("article", "preset-item");
+      const button = node("button", "field-item preset-add");
       button.type = "button";
       button.disabled = busy;
-      button.append(node("strong", "", preset.label), node("span", "", preset.fields
-        ? "SDK telemetry fields / enable fields on PC" : "Observed PTU association / verify game state"));
+      const count = needed.filter(([path]) => shared.has(path)).length;
+      button.append(node("strong", "", preset.label), node("span", "preset-description", preset.description),
+        node("span", "preset-readiness", count + " / " + needed.length + " fields shared on PC / Add template"));
       button.addEventListener("click", () => {
         if (busy) return;
         if (page().tiles.length >= limits.tiles) { notice("This page has reached the 64 tile limit.", true); return; }
-        const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
-        const fields = preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
-          preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
-        const group = { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
-          ...fields.map(([field, name]) => ({ ...base(), field, label: name, widget: "value" })),
-          ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
-        ] };
+        const group = presetTile(preset);
         page().tiles.push(group);
         selectedGroup = group.id;
-        render(); renderLibrary();
+        render();
+        notice("Added " + preset.label + " to this page. Save to keep it.");
       });
-      $("preset-results").append(button);
+      const details = node("details", "preset-details");
+      const summary = node("summary", "", "Fields and setup");
+      summary.setAttribute("aria-label", "Fields and setup for " + preset.label);
+      details.append(summary);
+      const list = node("ul", "preset-fields");
+      for (const [path, name] of needed) {
+        const item = node("li", shared.has(path) ? "shared" : "not-shared");
+        item.append(node("span", "preset-field-name", name + (shared.has(path) ? " / Shared" : " / Not shared")),
+          node("code", "", path));
+        list.append(item);
+      }
+      details.append(list);
+      if (preset.requires?.length)
+        details.append(node("p", "library-note", "Maximum fields are needed for percentage values."));
+      if (preset.actions.length)
+        details.append(node("p", "library-note", "Controls depend on the game and may not change the displayed state."));
+      card.append(button, details);
+      $("preset-results").append(card);
     }
+    if (!matches) $("preset-results").append(node("p", "library-note", "No matching templates."));
     $("field-results").replaceChildren();
     let group = null, section = null;
     for (const field of [...catalog].sort((a, b) => a.path.localeCompare(b.path))) {
@@ -870,6 +1009,7 @@ const MfdWorkspace = (() => {
     $("tile-field").disabled = standalone;
     $("tile-field").required = !standalone;
     $("tile-action").hidden = $("tile-action-label").hidden = !standalone;
+    $("action-note").hidden = !standalone;
     $("tile-action").disabled = !standalone;
     $("tile-action").required = standalone;
     const field = catalog.find(item => item.path === $("tile-field").value);
@@ -892,6 +1032,7 @@ const MfdWorkspace = (() => {
       ? "Percentage needs a positive, matching " + (field?.maximum_field ?? "maximum field") + ". Enable that field in PC settings too."
       : mode === "percent_fraction" ? "A raw value of 0.75 is displayed as 75%."
       : mode === "percent" ? "A raw value of 75 is displayed as 75%."
+      : mode === "timestamp_utc" ? "Unix milliseconds are displayed as a date and time in UTC."
       : "Values are displayed without percentage scaling. Status rules always match raw values.";
   }
   function addRule(rule = { value: "", label: "", color: "neutral" }) {
@@ -1026,11 +1167,37 @@ const MfdWorkspace = (() => {
       if (!canLeave()) { renderProfiles(); return; }
       run(() => selectProfile(id));
     });
-    $("new-profile").addEventListener("click", () => run(() => {
-      draft = { schema_version: 1, name: "My MFD", pages: [{ id: uuid(), name: "Page 1", tiles: [] }] };
+    $("new-profile").addEventListener("click", () => {
+      if (busy || draft || summaries.length >= limits.profiles) return;
+      return run(async () => {
+        catalog = (await api("fields")).data;
+        selectedStarter = "flight";
+        renderStarter();
+        notice("");
+        $("starter-dialog").showModal();
+      });
+    });
+    $("empty-create").addEventListener("click", () => $("new-profile").click());
+    $("empty-edit").addEventListener("click", () => $("edit-profile").click());
+    $("empty-add").addEventListener("click", () => { $("field-library").open = true; });
+    $("library-jump").addEventListener("click", () => { $("field-library").open = true; });
+    for (const id of Object.keys(starters))
+      $("starter-" + id).addEventListener("click", () => { selectedStarter = id; renderStarter(); });
+    $("cancel-starter").addEventListener("click", () => $("starter-dialog").close());
+    $("starter-dialog").addEventListener("close", () => {
+      if (draft) return;
+      if (!$("empty-create").hidden) $("empty-create").focus();
+      else $("profile-actions-menu").querySelector("summary").focus();
+    });
+    $("create-starter").addEventListener("click", () => run(() => {
+      const starter = starters[selectedStarter];
+      draft = { schema_version: 1, name: starter.name, pages: [{
+        id: uuid(), name: starter.name, tiles: starter.presets.map(name => presetTile(presets.find(item => item.label === name)))
+      }] };
       saved = null; pageId = draft.pages[0].id;
-      render(); notice("Build your display, then SAVE TO PC.");
-    }).then(() => { if (draft) { $("profile-name").focus(); $("profile-name").select(); } }));
+      $("starter-dialog").close();
+      render(); renderLibrary(); notice("Your layout is a draft. Save it to share it with your displays.");
+    }).then(() => { if (draft) $("profile-name").focus(); }));
     $("edit-profile").addEventListener("click", () => run(async () => {
       catalog = (await api("fields")).data;
       saved = (await api("profiles/" + saved.id)).data;
@@ -1126,9 +1293,11 @@ const MfdWorkspace = (() => {
         validate(next); draft = next;
         $("tile-message").textContent = "";
         $("tile-dialog").close(); render();
+        cards.get(tile.id)?.card.querySelector(".tile-menu > summary")?.focus();
       } catch (error) { $("tile-message").textContent = error.message; }
     });
     $("export-profile").addEventListener("click", () => run(exportProfile));
+    $("export-draft").addEventListener("click", () => run(exportProfile));
     $("import-profile").addEventListener("click", () => $("import-file").click());
     $("import-file").addEventListener("change", event => {
       const file = event.target.files[0];

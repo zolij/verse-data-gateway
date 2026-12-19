@@ -94,6 +94,17 @@ $("pair-form").addEventListener("submit", event => {
   pairWithCode($("pair-code").value.trim());
 });
 
+$("profile-actions-menu").addEventListener("click", event => {
+  if (event.target.closest("button")) $("profile-actions-menu").open = false;
+});
+$("profile-actions-menu").addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !$("profile-actions-menu").open) return;
+  event.preventDefault();
+  event.stopPropagation();
+  $("profile-actions-menu").open = false;
+  $("profile-actions-menu").querySelector("summary").focus();
+});
+
 $("unpair-button").addEventListener("click", () => {
   if (!MfdWorkspace.canLeave()) return;
   token = null;

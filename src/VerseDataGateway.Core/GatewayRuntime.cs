@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Net.Sockets;
 
 [assembly: InternalsVisibleTo("VerseDataGateway.Tests")]
 [assembly: InternalsVisibleTo("VerseDataGateway.TelemetryDebug")]
@@ -120,18 +121,24 @@ public sealed class GatewayRuntime
         }
         if (options.MfdEnabled)
         {
+            var phase = "loading MFD device permissions";
             try
             {
                 var address = System.Net.IPAddress.Parse(options.MfdAddress);
                 var assetRoot = mfdAssetRoot ?? Path.Combine(AppContext.BaseDirectory, "mfd");
                 mfdServer = new MfdServer(address, options.MfdPort, mfdSnapshot!, assetRoot,
                     gamePort: options.GamePort, gamePassphrase: gamePassphrase);
+                phase = "starting the MFD network listener";
                 await mfdServer.StartAsync(stop.Token);
                 lock (gate) mfd = "Listener active";
             }
             catch (Exception ex)
             {
-                lock (gate) mfd = $"Listener failed: {ex.GetType().Name}";
+                var cause = ex.GetBaseException();
+                var detail = cause == ex ? ex.Message : $"{ex.Message} ({cause.GetType().Name}: {cause.Message})";
+                var hint = cause is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
+                    ? "\nThe MFD port is in use or reserved. Choose another port in Settings." : "";
+                lock (gate) mfd = $"Listener failed while {phase} ({ex.GetType().Name}):\n{detail}{hint}";
             }
         }
         try

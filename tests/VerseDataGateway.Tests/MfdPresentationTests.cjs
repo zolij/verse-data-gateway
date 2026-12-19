@@ -45,8 +45,11 @@ test("raw override preserves numbers, large integer strings, booleans and enum l
   assert.equal(presentation.format(135.255, 2), "135.26");
   assert.equal(presentation.format("9223372036854775807", 2), "9223372036854775807");
   assert.equal(presentation.format(false, 2), "No");
-  assert.equal(presentation.format("VEHICLE_MASTER_MODE_SCM", 2, "number", null, "enum"), "Scm");
+  assert.equal(presentation.format("VEHICLE_MASTER_MODE_SCM", 2, "number", null, "enum"), "SCM");
   assert.equal(presentation.format("QUANTUM_TRAVEL_STATE_ALIGNING", 2, "number", null, "enum"), "Aligning");
+  assert.equal(presentation.format("ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION", 2, "number", null, "enum"), "Quantum Navigation");
+  assert.equal(presentation.format("ACTOR_LOCOMOTION_STATE_EVA", 2, "number", null, "enum"), "EVA");
+  assert.equal(presentation.format("GAME_STATE_IN_GAME", 2, "number", null, "enum"), "In Game");
 });
 
 test("string fields are preserved and empty strings differ from missing values", () => {
@@ -56,4 +59,13 @@ test("string fields are preserved and empty strings differ from missing values",
   assert.equal(presentation.format(null, 2, "number", null, "string"), "Unknown");
   assert.equal(presentation.format(["ABC_DEF", ""], 2, "number", null, "string"), "ABC_DEF / Empty");
   assert.equal(presentation.format(["GAME_EVENT_TYPE_ACTOR_SPAWN", "99"], 2, "number", null, "enum"), "Actor Spawn / 99");
+});
+
+test("SDK millisecond timestamps display in UTC without losing raw integer strings", () => {
+  assert.equal(presentation.format("1735689600123", 2, "timestamp_utc", null, "int64"), "2025-01-01 00:00:00.123 UTC");
+  assert.equal(presentation.format("0", 2, "timestamp_utc", null, "int64"), "1970-01-01 00:00:00.000 UTC");
+  assert.equal(presentation.format("1735689600123", 2, "number", null, "int64"), "1735689600123");
+  for (const value of ["", "1.5", "9223372036854775807", "8640000000000001", NaN, Infinity])
+    assert.equal(presentation.format(value, 2, "timestamp_utc", null, "int64"), "Unavailable");
+  assert.equal(presentation.format(null, 2, "timestamp_utc", null, "int64"), "Unknown");
 });

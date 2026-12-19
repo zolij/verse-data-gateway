@@ -40,7 +40,7 @@ const profile = revision => ({
   ]
 });
 
-async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false } = {}) {
+async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [], extraTiles = [] } = {}) {
   const elements = new Map();
   function element() {
     const queries = new Map();
@@ -55,8 +55,8 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       setAttribute() {},
       focus() {},
       select() {},
-      close() {},
-      showModal() {},
+      close() { this.open = false; },
+      showModal() { this.open = true; },
       addEventListener(type, callback) { this.listeners.set(type, callback); },
       click() { return this.listeners.get("click")?.(); },
       querySelector(selector) {
@@ -77,9 +77,10 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     }
     return elements.get(id);
   };
-  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
+  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
   const actionRequests = [];
   const savedBodies = [];
+  const exports = [];
   const shieldPower = "vehicle.state.power.shield_generators";
   const shieldLevel = "vehicle.state.shields.level";
   const fields = mappedAction ? [
@@ -91,6 +92,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       "vehicle.state.power.weapons", "vehicle.state.power.shield_emitters", "vehicle.state.power.engines"]
       .map(path => ({ path, repeated: false, numeric: false, type: path.endsWith(".gear") || path.endsWith(".mode") ? "enum" : "bool" }))
   ] : [];
+  fields.push(...extraFields);
   if (withContract) {
     const field = "actor.state.tracked_contract.details.title";
     fields.push({ path: field, repeated: false, numeric: false, type: "string" });
@@ -149,6 +151,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       }];
     }
   }
+  if (remote) remote.pages[0].tiles.push(...structuredClone(extraTiles));
   const summaryStatuses = [];
   const response = (status, data, etag = null) => ({
     status, ok: status >= 200 && status < 300,
@@ -163,11 +166,15 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     } },
     window: { addEventListener() {}, confirm: () => true },
     localStorage: { getItem: () => preference ? JSON.stringify(preference) : null, setItem() {} },
-    MfdFocus: { update() {} }, AbortSignal, TextEncoder, crypto: webcrypto,
+    MfdFocus: { update() {} }, AbortSignal, TextEncoder, Blob, crypto: webcrypto,
+    URL: { createObjectURL: blob => { exports.push(blob); return "blob:test"; }, revokeObjectURL() {} },
     Option: function (text, value) { return Object.assign(element(), { textContent: text, value }); },
-    setInterval: callback => { poll = callback; },
+    setInterval: callback => { poll = callback; }, setTimeout() {},
     fetch: async (url, options) => {
-      if (url.endsWith("/fields")) return response(200, fields);
+      if (url.endsWith("/fields")) {
+        if (failedFields) { failedFields = false; return response(503, { message: "Field catalog unavailable" }); }
+        return response(200, fields);
+      }
       if (url.endsWith("/events")) return response(200, [enter]);
       if (url.endsWith("/actions")) return gameUnavailable
         ? response(503, { message: "Game unavailable" }) : response(200, actionCatalog);
@@ -185,6 +192,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
         return response(200, { status: "Ok", message: "" });
       }
       if (url.endsWith("/profiles")) {
+        if (options.method === "POST") {
+          const body = JSON.parse(options.body);
+          savedBodies.push(body);
+          remote = { ...body, id: "ship", revision: 1 };
+          return response(200, remote);
+        }
         const etag = '"' + (remote?.revision ?? "empty") + '"';
         const status = options.headers["If-None-Match"] === etag ? 304 : 200;
         summaryStatuses.push(status);
@@ -232,7 +245,9 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   await workspace.start();
   assert.equal(getElement("page-title").textContent, startEmpty ? "Your flight deck" : "Flight");
   return {
-    workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies,
+    workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies, exports,
+    setFields: value => { fields.splice(0, fields.length, ...value); },
+    failNextFields: () => { failedFields = true; },
     setActions: value => { actionCatalog = value; },
     changeActionCatalog: () => { actionCatalog = actionCatalog.map(action => ({ ...action, mapping_verified: true })); },
     update: () => { remote = profile(2); },
@@ -268,6 +283,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       return { waiting, release };
     }
   };
+}
+
+function presetCard(view, name) {
+  const card = view.element("preset-results").children.find(item => item.children[0]?.children[0]?.textContent === name);
+  assert.ok(card, `Missing template: ${name}`);
+  return card;
 }
 
 test("action tile sends a bounded command only when online and reports acceptance", async () => {
@@ -378,10 +399,12 @@ test("the editor keeps mapped controls and telemetry on separate tiles", async (
   view.element("action-results").children[1].click();
   assert.equal(view.element("tile-widget").value, "action");
   assert.equal(view.element("tile-field").disabled, true);
+  assert.equal(view.element("action-note").hidden, false);
   assert.ok(view.element("tile-widget").options.find(option => option.value === "value").disabled);
   view.element("field-results").children[0].children[1].click();
   assert.equal(view.element("tile-widget").value, "value");
   assert.equal(view.element("tile-action").disabled, true);
+  assert.equal(view.element("action-note").hidden, true);
   assert.ok(view.element("tile-widget").options.find(option => option.value === "action").disabled);
   assert.deepEqual(view.actionRequests, []);
 });
@@ -390,7 +413,7 @@ test("the editor combines existing tiles and adds a field without triggering con
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
   const actionCard = view.element("custom-cards").children[0];
-  const combine = actionCard.children.at(-1).children.find(button => button.textContent === "COMBINE");
+  const combine = actionCard.children.at(-1).children[1].children.find(button => button.textContent === "COMBINE");
   await combine.click();
   let group = view.element("custom-cards").children[0];
   assert.equal(group.dataset.widget, "combined");
@@ -408,7 +431,7 @@ test("the editor combines existing tiles and adds a field without triggering con
 test("the lights template includes the observed field and controls even if unselected", async () => {
   const view = await fixture({ withAction: true, gameUnavailable: true });
   await view.element("edit-profile").click();
-  const template = view.element("preset-results").children[1];
+  const template = presetCard(view, "Vehicle lights").children[0];
   assert.equal(template.children[0].textContent, "Vehicle lights");
   template.click();
   const preview = view.element("custom-cards").children[1].children[2].children;
@@ -429,8 +452,10 @@ test("all built-in templates render direct, descriptive controls", async () => {
     ["Toggle"], ["Cycle"],
     ["Toggle"], ["Toggle"], ["Toggle", "Toggle", "Toggle"]
   ];
+  const names = ["Vehicle lights", "Landing gear", "G-safe", "Coupled flight", "Master mode",
+    "Advanced HUD", "Flight light amplification", "System power"];
   for (let index = 0; index < expected.length; index++) {
-    view.element("preset-results").children[index + 1].click();
+    presetCard(view, names[index]).children[0].click();
     const group = view.element("custom-cards").children.at(-1);
     const components = group.children[2].children;
     assert.deepEqual(components.filter(item => item.dataset.widget === "action").map(item => item.children[0].textContent), expected[index]);
@@ -448,10 +473,71 @@ test("all built-in templates render direct, descriptive controls", async () => {
   assert.deepEqual(view.actionRequests, []);
 });
 
+test("template library explains every template and its shared field requirements", async () => {
+  const view = await fixture({ mappedAction: true, extraFields: [
+    { path: "actor.vitals.health.current", repeated: false, numeric: true },
+    { path: "actor.vitals.health.max", repeated: false, numeric: true }
+  ] });
+  await view.element("edit-profile").click();
+  const cards = view.element("preset-results").children.slice(1);
+  assert.equal(cards.length, 16);
+  for (const card of cards) {
+    assert.ok(card.children[0].children[1].textContent);
+    assert.match(card.children[0].children[2].textContent, /fields shared on PC/);
+    assert.ok(card.children[1].children[1].children.length);
+  }
+  assert.match(presetCard(view, "Advanced HUD").children[0].children[2].textContent, /^3 \/ 3 /);
+  assert.match(presetCard(view, "System power").children[0].children[2].textContent, /^4 \/ 4 /);
+  const vitals = presetCard(view, "Actor vitals");
+  assert.match(vitals.children[0].children[2].textContent, /^2 \/ 10 /);
+  const fields = vitals.children[1].children[1].children;
+  assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.health.max").children[0].textContent,
+    "Health maximum / Shared");
+  assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.oxygen.max").children[0].textContent,
+    "Blood oxygen maximum / Not shared");
+  const button = vitals.children[0];
+  button.click();
+  assert.equal(presetCard(view, "Actor vitals").children[0], button);
+  assert.match(view.element("workspace-message").textContent, /Added Actor vitals.*Save/);
+  assert.deepEqual(view.actionRequests, []);
+});
+
+test("template search includes special fields, descriptions and empty results", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  const search = view.element("field-search");
+  search.value = "advanced_hud_enabled_nav";
+  search.listeners.get("input")();
+  assert.ok(presetCard(view, "Advanced HUD"));
+  search.value = "blood oxygen maximum";
+  search.listeners.get("input")();
+  assert.ok(presetCard(view, "Actor vitals"));
+  search.value = "does-not-exist";
+  search.listeners.get("input")();
+  assert.equal(view.element("preset-results").children[1].textContent, "No matching templates.");
+});
+
+test("flight templates distinguish availability, activity and master mode spooling", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  for (const name of ["G-safe", "Coupled flight", "Master mode"]) presetCard(view, name).children[0].click();
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.components.filter(item => item.widget === "value")
+    .map(item => [item.field, item.label])), [
+    [["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
+      ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]],
+    [["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
+      ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]],
+    [["vehicle.state.master_mode.mode", "Master mode"], ["vehicle.state.master_mode.spooled", "Spooled"]]
+  ]);
+  assert.deepEqual(view.actionRequests, []);
+});
+
 test("SDK telemetry templates add only editable fields without triggering actions", async () => {
   const view = await fixture({ withAction: true });
   await view.element("edit-profile").click();
-  for (const index of [9, 10, 11]) view.element("preset-results").children[index].click();
+  for (const name of ["Quantum travel", "Thruster boost", "Actor vitals"]) presetCard(view, name).children[0].click();
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
   assert.deepEqual(groups.map(group => group.label), ["Quantum travel", "Thruster boost", "Actor vitals"]);
@@ -465,7 +551,69 @@ test("SDK telemetry templates add only editable fields without triggering action
       "actor.vitals.thirst.current", "actor.vitals.body_temperature.current", "actor.vitals.heart_rate"]
   ]);
   assert.ok(groups.every(group => group.components.every(item => item.widget === "value" && item.format === "auto")));
+  assert.deepEqual(groups[2].components.map(item => item.label),
+    ["Health", "Blood oxygen", "Hunger", "Hydration", "Temperature (C)", "Heart rate (bpm)"]);
   assert.deepEqual(view.actionRequests, []);
+});
+
+test("SDK monitoring templates create editable fields and a shield face list", async () => {
+  const facePath = "vehicle.state.shields.faces";
+  const expiryPath = "actor.state.tracked_contract.details.ends_at_unix_ms";
+  const view = await fixture({ withAction: true, extraFields: [
+    { path: facePath, repeated: true, numeric: true, type: "float", display_format: "percent_fraction" },
+    { path: expiryPath, repeated: false, numeric: false, type: "int64", display_format: "timestamp_utc" }
+  ] });
+  await view.element("edit-profile").click();
+  for (const name of ["Fuel reserves", "Vehicle condition", "Flight instruments", "Actor environment", "Tracked contract"]) {
+    presetCard(view, name).children[0].click();
+  }
+  await view.element("save-profile").click();
+  const groups = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(groups.map(group => group.components.map(item => [item.field, item.widget])), [
+    [["vehicle.state.flight.instruments.hydrogen_fuel", "value"], ["vehicle.state.flight.instruments.quantum_fuel", "value"]],
+    [["vehicle.state.health", "value"], ["vehicle.state.shields.level", "value"], [facePath, "list"]],
+    [["vehicle.state.flight.instruments.speed", "value"], ["vehicle.state.flight.instruments.altitude", "value"],
+      ["vehicle.state.flight.instruments.radar_altitude", "value"], ["vehicle.state.flight.instruments.vertical_speed_indicator", "value"],
+      ["vehicle.state.flight.instruments.heading", "value"], ["vehicle.state.flight.instruments.g_meter.current", "value"],
+      ["vehicle.state.flight.instruments.g_meter.max", "value"]],
+    [["actor.environment.external_temperature", "value"], ["actor.environment.ambient_radiation_rate", "value"],
+      ["actor.environment.breathable_atmosphere", "value"], ["actor.vitals.gravity", "value"], ["actor.vitals.pressure", "value"]],
+    [["actor.state.tracked_contract.details.title", "value"], ["actor.state.tracked_contract.details.giver_name", "value"],
+      ["actor.state.tracked_contract.details.current_objective.text", "value"],
+      ["actor.state.tracked_contract.details.objectives_completed", "value"], ["actor.state.tracked_contract.details.objectives_total", "value"],
+      [expiryPath, "value"]]
+  ]);
+  assert.ok(groups.every(group => group.components.every(item => item.format === "auto")));
+  assert.deepEqual(view.actionRequests, []);
+  const card = view.element("custom-cards").children[2].children[1].children[2];
+  view.workspace.paint({ selected_fields: [facePath], fields: {
+    [facePath]: { value: [0.75, 0.5], age_ms: 0, last_known: false }
+  } }, true, 0, () => "now");
+  assert.deepEqual(card.children[1].children.map(item => item.textContent), ["Front / 75%", "Back / 50%"]);
+  for (const [values, expected] of [
+    [[0.5], ["Bubble / 50%"]],
+    [[1, 0.75, null, 0.25], ["Front / 100%", "Back / 75%", "Left / Unknown", "Right / 25%"]],
+    [[1, 0.5, 0.25], ["100%", "50%", "25%"]]
+  ]) {
+    view.workspace.paint({ selected_fields: [facePath], fields: {
+      [facePath]: { value: values, age_ms: 0, last_known: false }
+    } }, true, 0, () => "now");
+    assert.deepEqual(card.children[1].children.map(item => item.textContent), expected);
+  }
+  view.workspace.paint({ selected_fields: [], fields: {} }, true, 0, () => "now");
+  assert.equal(card.children[1].textContent, "Not selected");
+  const expiry = view.element("custom-cards").children[5].children[1].children[5];
+  const snapshot = { selected_fields: [expiryPath], last_frame_age_ms: 0, fields: {
+    [expiryPath]: { value: "1735689600123", age_ms: 0, last_known: false }
+  } };
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(expiry.children[1].textContent, "2025-01-01 00:00:00.123 UTC");
+  assert.equal(expiry.dataset.state, "live");
+  snapshot.fields[expiryPath].value = "9223372036854775807";
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(expiry.children[1].textContent, "Unavailable");
+  assert.match(expiry.children[2].textContent, /INVALID UTC TIMESTAMP/);
+  assert.equal(expiry.dataset.state, "unavailable");
 });
 
 test("contract details remain current while their revision is confirmed by fresh frames", async () => {
@@ -486,6 +634,31 @@ test("contract details remain current while their revision is confirmed by fresh
   assert.equal(card.dataset.state, "stale");
 });
 
+test("standalone status and value cards keep raw rules and timestamp overrides", async () => {
+  const path = "header.game_time_unix_ms";
+  const base = { field: path, size: "normal", decimals: 2, format: "auto", rules: [] };
+  const timestamp = "1735689600123";
+  const view = await fixture({ withAction: true, extraFields: [
+    { path, repeated: false, numeric: false, type: "int64", display_format: "timestamp_utc" }
+  ], extraTiles: [
+    { ...base, id: "00000000-0000-4000-8000-000000000001", label: "Time", widget: "value" },
+    { ...base, id: "00000000-0000-4000-8000-000000000002", label: "Raw", widget: "value", format: "number" },
+    { ...base, id: "00000000-0000-4000-8000-000000000003", label: "Status", widget: "status",
+      rules: [{ value: timestamp, label: "Matched", color: "green" }] }
+  ] });
+  const [, time, raw, status] = view.element("custom-cards").children;
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: timestamp, age_ms: 0, last_known: false } } };
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(time.children[1].textContent, "2025-01-01 00:00:00.123 UTC");
+  assert.equal(raw.children[1].textContent, timestamp);
+  assert.equal(status.children[1].textContent, "Matched");
+  assert.equal(status.dataset.color, "green");
+  snapshot.fields[path].age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "old");
+  assert.equal(status.dataset.color, "neutral");
+  assert.equal(status.dataset.state, "stale");
+});
+
 test("previously saved template controls remain visible and survive editing", async () => {
   const view = await fixture({ mappedAction: true, previousLights: true });
   const components = view.element("custom-cards").children[0].children[1].children;
@@ -502,7 +675,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
   view.setActions([{ action_name: "v_toggle_landing_system", category: "spaceship_movement", enabled: true, holdable: false }]);
   await view.poll();
   await view.element("edit-profile").click();
-  view.element("preset-results").children[2].click();
+  presetCard(view, "Landing gear").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const button = group.children[1].children[1].children[0];
@@ -519,7 +692,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
 test("advanced HUD displays only the current fresh SCM or NAV state", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[6].click();
+  presetCard(view, "Advanced HUD").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [mode, scm, nav] = group.children[1].children;
@@ -541,16 +714,24 @@ test("advanced HUD displays only the current fresh SCM or NAV state", async () =
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(mode.hidden, false); assert.equal(scm.hidden, true); assert.equal(nav.hidden, true);
   assert.equal(mode.children[1].textContent, "Mode unavailable");
+  assert.equal(mode.children[2].textContent, "Waiting for a current master mode");
+  assert.equal(mode.dataset.state, "unavailable");
   snapshot.fields[master].age_ms = 0;
   snapshot.fields[master].value = "VEHICLE_MASTER_MODE_STEALTH";
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(mode.children[1].textContent, "Mode unavailable");
+  assert.equal(mode.children[2].textContent, "HUD state is only available in SCM or NAV mode");
+  snapshot.selected_fields = [scmPath, navPath];
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(mode.children[2].textContent, "Enable master mode on the PC");
+  view.workspace.paint(snapshot, false, 0, () => "");
+  assert.equal(mode.children[2].textContent, "Game disconnected");
 });
 
 test("system power combines shield states and provides three independent toggles", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[8].click();
+  presetCard(view, "System power").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [weapons, shields, engines] = group.children[1].children;
@@ -602,9 +783,9 @@ test("system power preserves explicit shield formats", async () => {
   for (const index of [1, 2]) {
     const view = await fixture({ mappedAction: true });
     await view.element("edit-profile").click();
-    view.element("preset-results").children[8].click();
+    presetCard(view, "System power").children[0].click();
     const editor = view.element("custom-cards").children[1];
-    const setup = editor.children[2].children[index].children.at(-1).children.find(button => button.textContent === "SETUP");
+    const setup = editor.children[2].children[index].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
     await setup.click();
     view.element("tile-format").value = "number";
     view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
@@ -622,7 +803,7 @@ test("system power preserves explicit shield formats", async () => {
 test("built-in boolean states remain distinct from unavailable values", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("preset-results").children[1].click();
+  presetCard(view, "Vehicle lights").children[0].click();
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const value = group.children[1].children[0].children[0];
@@ -638,7 +819,7 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   assert.equal(value.textContent, "Unknown");
   await view.element("edit-profile").click();
   const editorGroup = view.element("custom-cards").children[1];
-  const setup = editorGroup.children[2].children[0].children.at(-1).children.find(button => button.textContent === "SETUP");
+  const setup = editorGroup.children[2].children[0].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
   await setup.click();
   view.element("tile-format").value = "number";
   view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
@@ -647,6 +828,23 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   snapshot.fields[path].value = true;
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(view.element("custom-cards").children[1].children[1].children[0].children[0].textContent, "Yes");
+});
+
+test("coupled flight describes both SDK flight modes without treating unknown as decoupled", async () => {
+  const path = "vehicle.state.flight.settings.ifcs_coupled.active";
+  const view = await fixture({ mappedAction: true, extraFields: [
+    { path, repeated: false, numeric: false, type: "bool", display_format: "number" }
+  ] });
+  await view.element("edit-profile").click();
+  presetCard(view, "Coupled flight").children[0].click();
+  await view.element("save-profile").click();
+  const value = view.element("custom-cards").children[1].children[1].children[0].children[0];
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
+  for (const [input, expected] of [[true, "Coupled"], [false, "Decoupled"], [null, "Unknown"]]) {
+    snapshot.fields[path].value = input;
+    view.workspace.paint(snapshot, true, 0, () => "");
+    assert.equal(value.textContent, expected);
+  }
 });
 
 test("combined controls and telemetry update independently", async () => {
@@ -735,19 +933,123 @@ for (const preference of [null, { profile: "ship", page: "flight" }]) {
     const polling = view.poll();
     await blocked.waiting;
     await view.element("new-profile").click();
+    view.element("starter-empty").click();
+    await view.element("create-starter").click();
     view.element("profile-name").value = "My new draft";
     view.element("profile-name").listeners.get("input")({ target: view.element("profile-name") });
     blocked.release();
     await polling;
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
-    assert.equal(view.element("page-title").textContent, "Page 1");
+    assert.equal(view.element("page-title").textContent, "My MFD");
     assert.equal(view.element("editor-toolbar").hidden, false);
     await view.poll();
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
   });
 }
+
+test("starter layouts show missing fields and create an unsaved, editable flight draft", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  await view.element("new-profile").click();
+  assert.match(view.element("starter-contents").textContent, /Flight instruments.*System power/);
+  assert.match(view.element("starter-readiness").textContent, /not shared on the PC/);
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes("vehicle.state.flight.instruments.speed")));
+  assert.equal(view.savedBodies.length, 0);
+  await view.element("create-starter").click();
+  assert.equal(view.element("profile-name").value, "Flight deck");
+  assert.equal(view.element("custom-cards").children.length, 6);
+  assert.equal(view.savedBodies.length, 0);
+  assert.equal(view.actionRequests.length, 0);
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles.length, 6);
+  assert.equal(view.actionRequests.length, 0);
+});
+
+test("life support and empty starters create the selected layout without sharing fields", async () => {
+  for (const [choice, name, count] of [["actor", "Life support", 2], ["empty", "My MFD", 0]]) {
+    const view = await fixture({ preference: null, startEmpty: true });
+    await view.element("new-profile").click();
+    view.element("starter-" + choice).click();
+    assert.equal(view.element("starter-" + choice).listeners.has("click"), true);
+    await view.element("create-starter").click();
+    assert.equal(view.element("profile-name").value, name);
+    assert.equal(view.element("custom-cards").children.length, count);
+    assert.equal(view.actionRequests.length, 0);
+    assert.equal(view.savedBodies.length, 0);
+  }
+});
+
+test("starter preview distinguishes fully shared fields and cancellation leaves the current profile intact", async () => {
+  const paths = [
+    "actor.vitals.health.current", "actor.vitals.health.max", "actor.vitals.oxygen.current", "actor.vitals.oxygen.max",
+    "actor.vitals.hunger.current", "actor.vitals.hunger.max", "actor.vitals.thirst.current", "actor.vitals.thirst.max",
+    "actor.vitals.body_temperature.current", "actor.vitals.heart_rate", "actor.environment.external_temperature",
+    "actor.environment.ambient_radiation_rate", "actor.environment.breathable_atmosphere",
+    "actor.vitals.gravity", "actor.vitals.pressure"
+  ];
+  const view = await fixture({ extraFields: paths.map(path => ({ path, repeated: false, numeric: true })) });
+  await view.element("new-profile").click();
+  view.element("starter-actor").click();
+  assert.match(view.element("starter-readiness").textContent, /All listed fields are shared.*may not provide/);
+  assert.equal(view.element("starter-missing-details").hidden, true);
+  view.element("cancel-starter").click();
+  assert.equal(view.element("profile-select").value, "ship");
+  assert.equal(view.element("editor-toolbar").hidden, true);
+  assert.equal(view.savedBodies.length, 0);
+});
+
+test("starter preview refreshes shared fields whenever it is opened", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  const speed = "vehicle.state.flight.instruments.speed";
+  await view.element("new-profile").click();
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes(speed)));
+  view.element("cancel-starter").click();
+  view.setFields([{ path: speed, repeated: false, numeric: true }]);
+  await view.element("new-profile").click();
+  assert.equal(view.element("starter-missing").children.some(item => item.textContent.includes(speed)), false);
+  view.element("cancel-starter").click();
+  view.setFields([]);
+  await view.element("new-profile").click();
+  assert.ok(view.element("starter-missing").children.some(item => item.textContent.includes(speed)));
+});
+
+test("starter preview reports a field refresh failure without opening stale data", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  view.failNextFields();
+  await view.element("new-profile").click();
+  assert.notEqual(view.element("starter-dialog").open, true);
+  assert.match(view.element("workspace-message").textContent, /Field catalog unavailable/);
+  await view.element("new-profile").click();
+  assert.equal(view.element("starter-dialog").open, true);
+  assert.equal(view.element("workspace-message").textContent, "");
+});
+
+test("draft save errors remain visible in the editor", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  await view.element("new-profile").click();
+  view.element("starter-empty").click();
+  await view.element("create-starter").click();
+  view.element("profile-name").listeners.get("input")({ target: { value: "" } });
+  await view.element("save-profile").click();
+  assert.equal(view.element("editor-error").hidden, false);
+  assert.match(view.element("editor-error").textContent, /Invalid profile schema, name or page count/);
+  assert.equal(view.element("editor-toolbar").hidden, false);
+  assert.equal(view.savedBodies.length, 0);
+});
+
+test("a draft can be exported from the editor without saving it", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  await view.element("new-profile").click();
+  view.element("starter-actor").click();
+  await view.element("create-starter").click();
+  await view.element("export-draft").click();
+  const exported = JSON.parse(await view.exports[0].text());
+  assert.equal(exported.name, "Life support");
+  assert.equal(exported.pages[0].tiles.length, 2);
+  assert.equal(view.savedBodies.length, 0);
+  assert.match(view.element("workspace-message").textContent, /Unsaved draft exported/);
+});
 
 test("a profile response completing after reset does not restore a previous session", async () => {
   const view = await fixture({ preference: null, startEmpty: true });

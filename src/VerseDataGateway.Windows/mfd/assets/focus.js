@@ -62,7 +62,7 @@ const MfdFocus = (() => {
       const root = document.documentElement;
       const request = root.requestFullscreen ?? root.webkitRequestFullscreen;
       if (!request) {
-        message("Full screen is not supported by this browser. On iPhone/iPad, add this page to the Home Screen and open it there, then select Focus Mode.");
+        message("Full screen is not supported by this browser. On iPhone/iPad, add this page to the Home Screen and open it there, then select Open display mode.");
         return;
       }
       // Request inside the button gesture; mobile browsers require user activation.
@@ -71,7 +71,7 @@ const MfdFocus = (() => {
       if (!active) await exitFullscreen();
       else usedFullscreen = fullscreenElement() === root;
     } catch {
-      if (active) message("The browser refused full screen. Focus mode is still active; exit and try again, or open this page from the Home Screen.");
+      if (active) message("The browser refused full screen. Display mode is still active; exit and try again, or open this page from the Home Screen.");
     } finally {
       pending = false;
       controls();
@@ -108,7 +108,7 @@ const MfdFocus = (() => {
     document.addEventListener("fullscreenchange", changed);
     document.addEventListener("webkitfullscreenchange", changed);
     document.addEventListener("webkitfullscreenerror", () => {
-      if (active) message("The browser refused full screen. Focus mode is still active.");
+      if (active) message("The browser refused full screen. Display mode is still active.");
     });
     controls();
   }

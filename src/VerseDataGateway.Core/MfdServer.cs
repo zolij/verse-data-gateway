@@ -43,6 +43,7 @@ public sealed partial class MfdServer : IAsyncDisposable
     private readonly CancellationTokenSource shutdown = new();
     private int sessionCount;
     private bool stopping;
+    private bool listening;
     private ILogger<MfdServer>? logger;
     private WebApplication? app;
     private string? lastError;
@@ -76,7 +77,7 @@ public sealed partial class MfdServer : IAsyncDisposable
             lock (gate)
             {
                 var devices = approved.Values.Select(d => new MfdApprovedDevice(d.Id, d.Label, d.ApprovedAt)).ToArray();
-                return new(app is not null, app is null ? null : origin + "/", lastError, devices);
+                return new(listening, listening ? origin + "/" : null, lastError, devices);
             }
         }
     }
@@ -146,11 +147,11 @@ public sealed partial class MfdServer : IAsyncDisposable
             await app.StartAsync(cancellationToken);
             publisher = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             publisherTask = PublishLoop(publisher.Token);
-            lastError = null;
+            lock (gate) { listening = true; lastError = null; }
         }
         catch (Exception ex)
         {
-            lastError = ex.Message;
+            lock (gate) { listening = false; lastError = ex.Message; }
             throw;
         }
     }
@@ -449,6 +450,7 @@ public sealed partial class MfdServer : IAsyncDisposable
         lock (gate)
         {
             stopping = true;
+            listening = false;
             pairCode.Revoke();
             approved.Clear();
             foreach (var socket in sockets.Keys) socket.Abort();

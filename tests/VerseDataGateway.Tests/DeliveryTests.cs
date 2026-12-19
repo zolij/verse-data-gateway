@@ -448,6 +448,38 @@ public sealed class DeliveryTests
         Assert.Equal("Stopped", runtime.Status.Mfd);
     }
 
+    [Fact]
+    public async Task MfdListenerFailureReportsTheUnderlyingErrorWithoutStoppingCollection()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var runtime = new GatewayRuntime();
+        var options = RuntimeOptions(29420) with
+        {
+            RemoteEnabled = false,
+            MfdPort = ((IPEndPoint)listener.LocalEndpoint).Port
+        };
+        var task = runtime.RunAsync(options, "", stop.Token, Directory.GetCurrentDirectory());
+        try
+        {
+            await WaitUntil(() => runtime.Status.Mfd.StartsWith("Listener failed", StringComparison.Ordinal), timeout.Token);
+            Assert.Contains("starting the MFD network listener", runtime.Status.Mfd);
+            Assert.Contains("IOException", runtime.Status.Mfd);
+            Assert.Contains(options.MfdPort.ToString(), runtime.Status.Mfd);
+            Assert.Contains("The MFD port is in use or reserved", runtime.Status.Mfd);
+            Assert.False(task.IsCompleted);
+            Assert.False(runtime.MfdServer!.Status.Listening);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await Stop(task, stop.Token);
+            listener.Stop();
+        }
+    }
+
     private static GatewayOptions RuntimeOptions(int gamePort)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
