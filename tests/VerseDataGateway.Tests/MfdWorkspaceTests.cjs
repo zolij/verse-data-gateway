@@ -40,7 +40,7 @@ const profile = revision => ({
   ]
 });
 
-async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [], extraTiles = [] } = {}) {
+async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, failInitialFields = false, failInitialEvents = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [], extraTiles = [] } = {}) {
   const elements = new Map();
   function element() {
     const queries = new Map();
@@ -77,7 +77,8 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     }
     return elements.get(id);
   };
-  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = false, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
+  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = failInitialFields, failedEvents = failInitialEvents, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
+  let eventCatalog = [enter];
   const actionRequests = [];
   const savedBodies = [];
   const exports = [];
@@ -175,7 +176,10 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
         if (failedFields) { failedFields = false; return response(503, { message: "Field catalog unavailable" }); }
         return response(200, fields);
       }
-      if (url.endsWith("/events")) return response(200, [enter]);
+      if (url.endsWith("/events")) {
+        if (failedEvents) { failedEvents = false; return response(503, { message: "Event catalog unavailable" }); }
+        return response(200, eventCatalog);
+      }
       if (url.endsWith("/actions")) return gameUnavailable
         ? response(503, { message: "Game unavailable" }) : response(200, actionCatalog);
       if (url.endsWith("/action-library")) return libraryUnavailable
@@ -248,6 +252,9 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies, exports,
     setFields: value => { fields.splice(0, fields.length, ...value); },
     failNextFields: () => { failedFields = true; },
+    setEvents: value => { eventCatalog = value; },
+    failNextEvents: () => { failedEvents = true; },
+    reconnect: () => workspace.reconnected(),
     setActions: value => { actionCatalog = value; },
     changeActionCatalog: () => { actionCatalog = actionCatalog.map(action => ({ ...action, mapping_verified: true })); },
     update: () => { remote = profile(2); },
@@ -1023,6 +1030,62 @@ test("starter preview reports a field refresh failure without opening stale data
   await view.element("new-profile").click();
   assert.equal(view.element("starter-dialog").open, true);
   assert.equal(view.element("workspace-message").textContent, "");
+});
+
+test("initial field and event catalogue failures recover during periodic refresh", async () => {
+  const view = await fixture({
+    preference: null, startEmpty: true, failInitialFields: true, failInitialEvents: true
+  });
+  assert.equal(view.element("page-title").textContent, "Your flight deck");
+  assert.match(view.element("workspace-message").textContent, /Field catalog unavailable/);
+  assert.match(view.element("workspace-message").textContent, /Event catalog unavailable/);
+
+  view.setFields([{ path: "actor.vitals.health.current", repeated: false, numeric: true }]);
+  view.setEvents([enter, "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"]);
+  await view.poll();
+  assert.equal(view.element("workspace-message").textContent, "");
+  assert.equal(view.element("field-results").children.length, 1);
+  await view.element("new-profile").click();
+  view.element("starter-empty").click();
+  await view.element("create-starter").click();
+  assert.equal(view.element("trigger-options").children.length, 2);
+});
+
+test("catalogue failures are retried and reconnect refresh preserves an unsaved draft", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  await view.element("new-profile").click();
+  view.element("starter-empty").click();
+  await view.element("create-starter").click();
+  view.element("profile-name").value = "My unsaved draft";
+  view.element("profile-name").listeners.get("input")({ target: view.element("profile-name") });
+
+  view.failNextFields();
+  view.failNextEvents();
+  await view.poll();
+  assert.match(view.element("workspace-message").textContent, /Field catalog unavailable/);
+  assert.match(view.element("workspace-message").textContent, /Event catalog unavailable/);
+  assert.equal(view.element("profile-name").value, "My unsaved draft");
+  assert.equal(view.savedBodies.length, 0);
+
+  const firstField = "actor.vitals.health.current";
+  const secondField = "vehicle.state.flight.instruments.speed";
+  const leave = "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT";
+  view.setFields([{ path: firstField, repeated: false, numeric: true }]);
+  view.setEvents([enter, leave]);
+  await view.poll();
+  assert.equal(view.element("field-results").children.length, 1);
+  assert.equal(view.element("trigger-options").children.length, 2);
+  assert.equal(view.element("workspace-message").textContent, "");
+  assert.equal(view.element("profile-name").value, "My unsaved draft");
+
+  view.setFields([{ path: secondField, repeated: false, numeric: true }]);
+  view.setEvents([leave]);
+  await view.reconnect();
+  assert.equal(view.element("field-results").children.length, 1);
+  assert.equal(view.element("field-results").children[0].children[1].children[1].textContent, secondField);
+  assert.equal(view.element("trigger-options").children.length, 1);
+  assert.equal(view.element("profile-name").value, "My unsaved draft");
+  assert.equal(view.savedBodies.length, 0);
 });
 
 test("draft save errors remain visible in the editor", async () => {
