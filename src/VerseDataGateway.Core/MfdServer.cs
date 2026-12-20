@@ -2,11 +2,13 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Microsoft.Win32.SafeHandles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -216,14 +218,89 @@ public sealed partial class MfdServer : IAsyncDisposable
         var relative = context.Request.RouteValues["path"]?.ToString() ?? "";
         var full = Path.GetFullPath(Path.Combine(assetRoot, "assets", relative.Replace('/', Path.DirectorySeparatorChar)));
         var root = Path.GetFullPath(Path.Combine(assetRoot, "assets"));
-        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(full))
+        if (!IsWithinDirectory(root, full))
         {
             context.Response.StatusCode = 404;
             return;
         }
-        context.Response.ContentType = GetMime(full);
-        await context.Response.SendFileAsync(full);
+
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(full, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
+        }
+        catch (FileNotFoundException)
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+
+        using (stream)
+        {
+            if (!IsWithinDirectory(root, GetOpenedFilePath(stream.SafeFileHandle)))
+            {
+                context.Response.StatusCode = 404;
+                return;
+            }
+
+            context.Response.ContentType = GetMime(full);
+            context.Response.ContentLength = stream.Length;
+            await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
+        }
     }
+
+    private static bool IsWithinDirectory(string root, string path)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, comparison);
+    }
+
+    private static string GetOpenedFilePath(SafeFileHandle handle)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var buffer = new StringBuilder(1024);
+            var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+            if (length == 0)
+                throw new IOException("Unable to resolve the opened asset path.", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            if (length >= buffer.Capacity)
+            {
+                buffer = new StringBuilder(checked((int)length + 1));
+                length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+                if (length == 0 || length >= buffer.Capacity)
+                    throw new IOException("Unable to resolve the opened asset path.", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            }
+
+            var path = buffer.ToString();
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                return @"\\" + path[8..];
+            return path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase) ? path[4..] : path;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            var descriptorPath = "/proc/self/fd/" + handle.DangerousGetHandle().ToInt32().ToString(CultureInfo.InvariantCulture);
+            return File.ResolveLinkTarget(descriptorPath, true)?.FullName
+                ?? throw new IOException("Unable to resolve the opened asset path.");
+        }
+
+        throw new PlatformNotSupportedException("Secure MFD asset serving is not supported on this platform.");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint pathLength, uint flags);
 
     private async Task PairRequestAsync(HttpContext context)
     {
