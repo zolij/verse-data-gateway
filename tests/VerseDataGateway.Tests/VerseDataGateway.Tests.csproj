@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="../../src/VerseDataGateway.Windows/SettingsStore.cs" Link="SettingsStore.cs" />
     <Compile Include="../../src/VerseDataGateway.Windows/ApplicationUpdater.cs" Link="ApplicationUpdater.cs" />
+    <Compile Include="../../src/VerseDataGateway.Windows/StartupRegistration.cs" Link="StartupRegistration.cs" />
     <Compile Include="../../src/VerseDataGateway.Windows/UsageReporter.cs" Link="UsageReporter.cs" />
     <Compile Include="../../src/VerseDataGateway.Windows/InstallationUsageChoice.cs" Link="InstallationUsageChoice.cs" />
     <Compile Include="../../src/VerseDataGateway.Windows/InstallationChoiceFile.cs" Link="InstallationChoiceFile.cs" />

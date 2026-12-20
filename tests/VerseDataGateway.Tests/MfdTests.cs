@@ -7,6 +7,7 @@ using System.Net.Http.Json;
 using System.Text;
 using Sc.Game.Telemetry.V1;
 using VerseDataGateway.Core;
+using VerseDataGateway.Windows;
 using VerseDataGateway.TelemetryMock;
 using Google.Protobuf;
 using Grpc.Core;
@@ -1449,13 +1450,14 @@ public sealed class MfdTests
     [Fact]
     public void MigratedOptionsPreserveRemoteAndKeepMfdOff()
     {
-        var options = JsonSerializer.Deserialize<GatewayOptions>(
-            """{"endpoint":"wss://example.org/telemetry","fields":["actor.state.locomotion"]}""",
-            WireJson.Options)!;
+        var options = SettingsStore.DeserializeSettings(
+            """{"endpoint":"wss://example.org/telemetry","fields":["actor.state.locomotion"]}""");
         Assert.True(options.RemoteEnabled);
         Assert.False(options.MfdEnabled);
         Assert.True(options.RemoteConfigured);
         Assert.Single(options.Fields);
         Assert.Empty(options.MfdFields);
+        Assert.False(SettingsStore.DeserializeSettings("""{"remote_enabled":false}""").RemoteEnabled);
+        Assert.True(SettingsStore.DeserializeSettings("""{"remote_enabled":true}""").RemoteEnabled);
     }
 }

@@ -7,7 +7,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false)
+            .OnBeforeUninstallFastCallback(_ =>
+                new StartupRegistration(StartupRegistration.InstalledExecutable).SetEnabled(false))
+            .Run();
         if (Environment.GetEnvironmentVariable("VDG_INSTALLER_TEST") == "1" &&
             InstallerSmoke.TryRun(args, out var result))
             return result;

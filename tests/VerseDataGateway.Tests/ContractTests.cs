@@ -17,9 +17,16 @@ public sealed class ContractTests
     [Fact]
     public void MissingPortsUseDefaultsAndSavedPortsRemainUnchanged()
     {
-        var defaults = JsonSerializer.Deserialize<GatewayOptions>("""{}""", WireJson.Options)!;
+        var defaults = new GatewayOptions();
         Assert.Equal(2942, defaults.GamePort);
         Assert.Equal(29421, defaults.MfdPort);
+        Assert.False(defaults.RemoteEnabled);
+        Assert.False(defaults.MfdEnabled);
+        Assert.Empty(defaults.Fields);
+        Assert.Empty(defaults.MfdFields);
+        Assert.True(defaults.AutomaticUpdateChecks);
+        Assert.False(defaults.IncludePreviewUpdates);
+        Assert.False(defaults.AutoStartCollection);
 
         var saved = JsonSerializer.Deserialize<GatewayOptions>(
             """{"game_port":29420,"mfd_port":50052}""", WireJson.Options)!;
@@ -80,12 +87,12 @@ public sealed class ContractTests
     [InlineData("wss://receiver.example/path?key=secret")]
     [InlineData("wss://receiver.example/path#fragment")]
     public void RejectsInsecureOrCredentialBearingEndpoints(string url) =>
-        Assert.Throws<ArgumentException>(() => new GatewayOptions { Endpoint = url }.Validate(false));
+        Assert.Throws<ArgumentException>(() => new GatewayOptions { Endpoint = url, RemoteEnabled = true }.Validate(false));
 
     [Fact]
     public void EmptyRemoteSelectionCanBeSavedButCannotBeStarted()
     {
-        var options = new GatewayOptions { Endpoint = "wss://example.org/telemetry" };
+        var options = new GatewayOptions { Endpoint = "wss://example.org/telemetry", RemoteEnabled = true };
         options.Validate(requireDestination: false);
         var error = Assert.Throws<ArgumentException>(() => options.Validate());
         Assert.Contains("remote telemetry field", error.Message);
@@ -99,7 +106,7 @@ public sealed class ContractTests
     {
         var options = new GatewayOptions
         {
-            Endpoint = "wss://example.org/telemetry",
+            Endpoint = "wss://example.org/telemetry", RemoteEnabled = true,
             Fields = clearMfd ? ["actor.state.locomotion"] : [],
             MfdEnabled = true, MfdAddress = "127.0.0.1",
             MfdFields = clearMfd ? [] : ["actor.vitals.heart_rate"]
@@ -119,9 +126,16 @@ public sealed class ContractTests
     {
         var options = JsonSerializer.Deserialize<GatewayOptions>("""{"fields":null}""", WireJson.Options)!;
         Assert.Throws<ArgumentException>(() => options.Validate(false));
+        var skippedVersion = JsonSerializer.Deserialize<GatewayOptions>("""{"skipped_update_version":null}""", WireJson.Options)!;
+        var error = Assert.Throws<ArgumentException>(() => skippedVersion.Validate(false));
+        Assert.Contains("skipped update version", error.Message);
         Assert.Throws<ArgumentException>(() => new GatewayOptions { Fields = ["actor.future.secret"] }.Validate(false));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<GatewayOptions>("""{"unknown":true}""", WireJson.Options));
     }
+
+    [Fact]
+    public void MalformedSettingsAreReportedAsJsonErrors() =>
+        Assert.ThrowsAny<JsonException>(() => SettingsStore.DeserializeSettings("{bad"));
 
     [WindowsFact]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -153,7 +167,7 @@ public sealed class ContractTests
             Assert.Throws<CryptographicException>(() => store.Load());
             File.Delete(Path.Combine(path, "api-key.bin"));
             File.WriteAllText(Path.Combine(path, "settings.json"), "{bad");
-            Assert.Throws<JsonException>(() => store.Load());
+            Assert.ThrowsAny<JsonException>(() => store.Load());
         }
         finally
         {

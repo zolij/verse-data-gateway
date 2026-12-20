@@ -487,7 +487,7 @@ public sealed class DeliveryTests
         var mfdPort = ((IPEndPoint)listener.LocalEndpoint).Port;
         return new GatewayOptions
         {
-            GamePort = gamePort, Endpoint = "wss://receiver.example/", IntervalSeconds = 1,
+            GamePort = gamePort, Endpoint = "wss://receiver.example/", IntervalSeconds = 1, RemoteEnabled = true,
             Fields = ["actor.vitals.heart_rate", "vehicle.state.flight.instruments.speed"],
             MfdEnabled = true, MfdAddress = "127.0.0.1", MfdPort = mfdPort,
             MfdFields = ["actor.vitals.heart_rate"]

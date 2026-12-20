@@ -16,17 +16,22 @@ has been approved. Do not treat a checksum as a publisher signature.
 Close any running copy first. Setup installs for the current Windows
 user under `%LOCALAPPDATA%\Spaceling.VerseDataGateway`, creates a Start
 menu shortcut and an uninstall entry, and does not require elevation. There is
-no system service or automatic startup with Windows.
+no system service.
 
 The dashboard opens on launch and the app stays in the notification area when
 the window is closed. Double-click the tray icon to reopen the dashboard.
-Telemetry collection is always paused on launch, including after an update.
+Windows startup and automatic collection are off by default. In **Settings >
+Startup**, enable them independently: Windows startup is available for installed
+copies, while automatic collection also works in portable copies. Automatic
+collection uses saved destinations and fields, including after an update; an
+enabled remote receiver can receive data without another confirmation. Invalid
+settings are reported and collection does not start.
 For a local MFD, use Settings to choose a trusted network interface, select MFD
 fields and enable local MFD access; then start collection and pair your display
 from the dashboard. Paired displays can trigger game-supported actions. Local
 traffic is unencrypted and can be observed or modified; use a trusted network.
-Remote upload is optional and
-has its own field selection. Neither destination starts automatically.
+Remote upload is optional and has its own field selection. Both destinations
+and their field selections are disabled by default on a fresh installation.
 
 Before installing, Setup explains application usage statistics and offers a
 checkbox to disable them. The default choice is enabled. Clear **Send
@@ -47,20 +52,24 @@ not imported automatically.
 
 ## Update checks and consent
 
-Installed copies check this project's public GitHub Releases after approximately
-one minute, then every 24 hours while running. Disable automatic checks in
+Installed copies check this project's public GitHub Releases on startup,
+then every 24 hours while running. Disable automatic checks in
 Settings, or use **Check for updates** manually. GitHub sees normal request
 metadata such as your IP address and the updater's User-Agent. No telemetry
 values, receiver URL or telemetry API key are sent to the update service.
 
-Automatic checks only notify. The app asks before downloading, then asks again
-before installation/restart. Declining installation leaves the download cached;
+An available version can be downloaded, skipped or deferred. Skipping persists
+across restarts and suppresses automatic offers until a newer version is
+available; **Check for updates** can still offer the skipped version.
+The app asks before downloading, then asks again before installation/restart.
+Declining installation leaves the download cached;
 it is **not automatically applied** on the next launch. Check again to install.
 Downloads are checksum-verified by Velopack over HTTPS. This does not substitute
 for trusted Authenticode signing; see [Code signing policy](SIGNING.md).
 
 Updates stop collection and discard unsent RAM data only when installation is
-approved. After restart, collection remains paused. Settings, the DPAPI key,
+approved. After restart, collection starts only if automatic collection is enabled.
+Settings, the DPAPI key,
 MFD profiles and approved MFD device records stay in
 `%LOCALAPPDATA%\VerseDataGateway`, outside versioned app files.
 
@@ -75,7 +84,7 @@ does not support managed updates: install Setup to enable them.
 
 Use Windows **Settings > Apps > Installed apps > Verse Data Gateway >
 Uninstall**. Close the tray app first. Uninstall removes program files and
-shortcuts, but retains user settings, the encrypted API key and game telemetry
+shortcuts and its Windows startup registration, but retains user settings, the encrypted API key and game telemetry
 passphrase, MFD profiles and approved device records. To remove those too,
 delete the `VerseDataGateway` folder under your own LocalAppData after exiting
 the app. This also removes the local usage statistics ID. Browser-stored MFD

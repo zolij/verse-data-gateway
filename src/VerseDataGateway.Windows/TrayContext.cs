@@ -10,7 +10,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ContextMenuStrip menu;
     private readonly SettingsStore store;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
-    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 60000 };
+    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer usageTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource usageCancellation = new();
@@ -38,6 +38,7 @@ internal sealed class TrayContext : ApplicationContext
     private string? error;
     private bool busy;
     private bool updateBusy;
+    private bool startupPending;
     private bool disposed;
     private string updateStatus = "Not checked";
     private readonly ToolStripMenuItem checkUpdates;
@@ -136,13 +137,21 @@ internal sealed class TrayContext : ApplicationContext
         timer.Start();
         updateTimer.Tick += async (_, _) =>
         {
+            if (busy || updateBusy || startupPending) return;
             updateTimer.Interval = 24 * 60 * 60 * 1000;
             if (options.AutomaticUpdateChecks) await CheckUpdates(false);
         };
         if (!smokeTest) updateTimer.Start();
         usageTimer.Tick += (_, _) => RequestUsageReport(running is { IsCompleted: false });
         RefreshStatus();
+        startupPending = !smokeTest && options.AutoStartCollection;
         statusWindow.Show();
+        if (startupPending)
+            statusWindow.BeginInvoke(() =>
+            {
+                try { Start(); }
+                finally { startupPending = false; }
+            });
         if (!smokeTest && options.UsageStatisticsEnabled)
         {
             usageTimer.Start();
@@ -153,6 +162,7 @@ internal sealed class TrayContext : ApplicationContext
             using var settings = new SettingsForm(options, key);
             settings.Show();
             settings.Refresh();
+            settings.VerifySmokeTest();
             settings.Close();
             var smokeTimer = new System.Windows.Forms.Timer { Interval = 1500 };
             smokeTimer.Tick += (_, _) => { smokeTimer.Dispose(); ExitThread(); };
@@ -227,14 +237,33 @@ internal sealed class TrayContext : ApplicationContext
         busy = true;
         try
         {
-            using var form = new SettingsForm(options, key, gamePassphrase, running is not null);
+            var installed = ApplicationUpdater.Create(false).IsInstalled;
+            var startup = new StartupRegistration(StartupRegistration.InstalledExecutable);
+            var startupEnabled = installed && startup.IsEnabled();
+            using var form = new SettingsForm(options, key, gamePassphrase, running is not null, installed, startupEnabled);
             if (form.ShowDialog(statusWindow.Visible ? statusWindow : null) != DialogResult.OK) return;
             await Stop();
             var saved = false;
             try
             {
                 var previousUsageEnabled = options.UsageStatisticsEnabled;
-                store.Save(form.Options, form.ApiKey, form.GamePassphrase);
+                var startupChanged = installed && startupEnabled != form.StartWithWindows;
+                if (startupChanged) startup.SetEnabled(form.StartWithWindows);
+                try { store.Save(form.Options, form.ApiKey, form.GamePassphrase); }
+                catch (Exception saveError) when (saveError is IOException or UnauthorizedAccessException or
+                    System.Security.Cryptography.CryptographicException or ArgumentException)
+                {
+                    if (startupChanged)
+                    {
+                        try { startup.SetEnabled(startupEnabled); }
+                        catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                        {
+                            throw new IOException("Settings could not be saved and Windows startup could not be restored.",
+                                new AggregateException(saveError, rollbackError));
+                        }
+                    }
+                    throw;
+                }
                 saved = true;
                 options = form.Options;
                 key = form.ApiKey;
@@ -253,7 +282,7 @@ internal sealed class TrayContext : ApplicationContext
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
-                System.Security.Cryptography.CryptographicException or ArgumentException)
+                System.Security.Cryptography.CryptographicException or System.Security.SecurityException or ArgumentException)
             {
                 error = saved
                     ? "Settings were saved, but the usage statistics ID could not be deleted. No further reports will be sent."
@@ -262,6 +291,11 @@ internal sealed class TrayContext : ApplicationContext
                         : "Settings were not saved. Collection remains stopped.";
                 MessageBox.Show(error + "\n\n" + ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show("Could not read Windows startup settings.\n\n" + ex.Message,
+                ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally { busy = false; RefreshStatus(); }
     }
@@ -346,14 +380,31 @@ internal sealed class TrayContext : ApplicationContext
                 return;
             }
             updateStatus = "Version " + version + " is available";
-            if (!interactive)
+            if (!ApplicationUpdater.ShouldOffer(version, options.SkippedUpdateVersion, interactive))
             {
-                icon.ShowBalloonTip(8000, ProductName, updateStatus + ". Use Check for updates to download.", ToolTipIcon.Info);
+                updateStatus = "Version " + version + " was skipped";
                 return;
             }
             var previewWarning = options.IncludePreviewUpdates ? "\n\nPreview releases may be unsigned and are not stable." : "";
-            if (MessageBox.Show("Download version " + version + " from GitHub?" + previewWarning,
-                    ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            using var offer = new UpdateOfferDialog(version, previewWarning);
+            var decision = offer.ShowDialog(statusWindow.Visible ? statusWindow : null);
+            if (decision == DialogResult.No)
+            {
+                var updated = options with { SkippedUpdateVersion = version };
+                try { store.Save(updated, key, gamePassphrase); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    System.Security.Cryptography.CryptographicException)
+                {
+                    updateStatus = "Could not save the skipped version";
+                    MessageBox.Show(updateStatus + ".\n\n" + ex.Message, ProductName,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                options = updated;
+                updateStatus = "Version " + version + " was skipped";
+                return;
+            }
+            if (decision != DialogResult.Yes)
                 return;
             IProgress<int> progress = new Progress<int>(value =>
             {
@@ -364,9 +415,12 @@ internal sealed class TrayContext : ApplicationContext
             await updater.DownloadAsync(progress.Report, lifetime.Token);
             lifetime.Token.ThrowIfCancellationRequested();
             updateStatus = "Downloaded " + version + "; awaiting installation approval";
+            var restartMessage = options.AutoStartCollection
+                ? "Collection will start automatically after restart if its settings are valid."
+                : "Collection stays paused after restart.";
             if (MessageBox.Show("Install version " + version + " and restart now?\n\n" +
                     "Telemetry collection will stop and unsent data will be cleared. " +
-                    "Collection stays paused after restart.", ProductName,
+                    restartMessage, ProductName,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
             busy = true;
