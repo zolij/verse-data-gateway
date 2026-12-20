@@ -10,10 +10,16 @@ $settingsRoot = Join-Path $env:LOCALAPPDATA 'VerseDataGateway'
 if ((Test-Path $root) -or (Test-Path $settingsRoot)) {
     throw 'Installer smoke test requires a clean CI profile; it will not overwrite an existing installation or settings.'
 }
-$exe = Join-Path $root 'current/VerseDataGateway.exe'
+$exe = Join-Path (Join-Path $root 'current') 'VerseDataGateway.exe'
 $dll = Join-Path $root 'current/VerseDataGateway.dll'
 $settings = Join-Path $settingsRoot 'settings.json'
 $key = Join-Path $settingsRoot 'api-key.bin'
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$runName = 'VerseDataGateway'
+if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
+    throw 'Installer smoke test requires no existing VerseDataGateway startup entry.'
+}
+$startupCommand = '"' + $exe + '"'
 $oldTestMode = $env:VDG_INSTALLER_TEST
 $env:VDG_INSTALLER_TEST = '1'
 $verified = $false
@@ -59,6 +65,13 @@ try {
     if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)." }
     for ($i = 0; $i -lt 100 -and -not (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 200 }
     if (-not (Test-Path $exe)) { throw 'Per-user installation did not create the expected application.' }
+    if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
+        throw 'A fresh installation enabled Windows startup.'
+    }
+    Run-App -AppArguments @('--enable-startup-smoke-test')
+    if ((Get-ItemProperty -Path $runKey -Name $runName).$runName -ne $startupCommand) {
+        throw 'Windows startup did not target the stable installed executable.'
+    }
     Start-Sleep -Seconds 3
     New-Item -ItemType Directory -Path $settingsRoot -Force | Out-Null
     # Verify an existing non-default game port survives an upgrade.
@@ -70,6 +83,11 @@ try {
     $keyHash = (Get-FileHash $key).Hash
     $baseline = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion
     Run-App -AppArguments @('--smoke-test')
+    Run-App -AppArguments @('--disable-startup-smoke-test')
+    if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
+        throw 'Disabling Windows startup did not remove the entry.'
+    }
+    Run-App -AppArguments @('--enable-startup-smoke-test')
     $baseVersion = [version]$Version.Split('-')[0]
     $next = "$($baseVersion.Major).$($baseVersion.Minor).$($baseVersion.Build + 1)"
     Write-Output 'Building an unsigned stable-channel package only for local upgrade verification; it must not be published.'
@@ -89,6 +107,9 @@ try {
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion -ne $expected) { throw 'Approved update was not applied.' }
     Start-Sleep -Seconds 3
     Run-App -AppArguments @('--smoke-test')
+    if ((Get-ItemProperty -Path $runKey -Name $runName).$runName -ne $startupCommand) {
+        throw 'Windows startup did not survive the upgrade.'
+    }
     if ((Get-FileHash $settings).Hash -ne $settingsHash -or (Get-FileHash $key).Hash -ne $keyHash) {
         throw 'Updating changed user configuration or the protected API key.'
     }
@@ -128,4 +149,7 @@ try {
     }
 }
 if (Test-Path $exe) { throw 'Uninstall left the installed application executable behind.' }
+if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
+    throw 'Uninstall left the Windows startup entry behind.'
+}
 Write-Output 'Verified uninstall.'

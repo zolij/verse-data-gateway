@@ -7,6 +7,26 @@ internal static class InstallerSmoke
     public static bool TryRun(string[] args, out int result)
     {
         result = 0;
+        if (args is ["--enable-startup-smoke-test"] or ["--disable-startup-smoke-test"])
+        {
+            try
+            {
+                if (!ApplicationUpdater.Create(false).IsInstalled)
+                    throw new InvalidOperationException("Startup test requires an installed application.");
+                var startup = new StartupRegistration(StartupRegistration.InstalledExecutable);
+                var enabled = args[0] == "--enable-startup-smoke-test";
+                startup.SetEnabled(enabled);
+                if (startup.IsEnabled() != enabled)
+                    throw new InvalidOperationException("Windows startup registration did not match the requested state.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                System.Security.SecurityException or InvalidOperationException)
+            {
+                Console.Error.WriteLine(ex.Message);
+                result = 1;
+            }
+            return true;
+        }
         if (args.Length != 2 || args[0] is not ("--download-update-smoke-test" or "--apply-update-smoke-test"))
             return false;
         try

@@ -27,13 +27,16 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox automaticUpdates = new() { Text = "Check for updates automatically (GitHub)", AutoSize = true };
     private readonly CheckBox previewUpdates = new() { Text = "Include unsigned preview updates (not recommended)", AutoSize = true };
     private readonly CheckBox usageStatistics = new() { Text = "Send application usage statistics", AutoSize = true };
+    private readonly CheckBox startWithWindows = new() { Text = "Start application when I sign in to Windows", AutoSize = true };
+    private readonly CheckBox autoStartCollection = new() { Text = "Start collection when the application starts", AutoSize = true };
 
     public GatewayOptions Options { get; private set; }
     public string ApiKey => apiKey.Text;
     public string GamePassphrase => gamePassphrase.Text;
+    public bool StartWithWindows => startWithWindows.Checked;
 
     public SettingsForm(GatewayOptions options, string key, string telemetryPassphrase = "",
-        bool collectionRunning = false)
+        bool collectionRunning = false, bool installed = false, bool windowsStartupEnabled = false)
     {
         Options = options;
         Text = "Settings - " + TrayContext.ProductName;
@@ -51,6 +54,9 @@ internal sealed class SettingsForm : Form
         automaticUpdates.Checked = options.AutomaticUpdateChecks;
         previewUpdates.Checked = options.IncludePreviewUpdates;
         usageStatistics.Checked = options.UsageStatisticsEnabled;
+        startWithWindows.Enabled = installed;
+        startWithWindows.Checked = installed && windowsStartupEnabled;
+        autoStartCollection.Checked = options.AutoStartCollection;
 
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces()
                      .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback))
@@ -80,7 +86,7 @@ internal sealed class SettingsForm : Form
 
         var connection = CreatePage("Game");
         AddText(connection, "Game connection", true);
-        AddText(connection, "The game service is accessed on this PC. Enter its passphrase when authentication is enabled. The passphrase is protected for this Windows account. Paired MFD displays can trigger actions supported and enabled by the game. Collection starts only when you choose Start.");
+        AddText(connection, "The game service is accessed on this PC. Enter its passphrase when authentication is enabled. The passphrase is protected for this Windows account. Paired MFD displays can trigger actions supported and enabled by the game.");
         AddRow(connection, "Game port", port);
         AddPasswordRow(connection, "Telemetry passphrase", gamePassphrase);
         tabs.TabPages.Add(Page("Game", connection));
@@ -94,6 +100,7 @@ internal sealed class SettingsForm : Form
         AddRow(remote, "Interval (seconds)", interval);
         var exampleServer = new LinkLabel
         {
+            Name = "exampleServer",
             Text = "Example server: github.com/zolij/verse-data-server",
             AutoSize = true, Margin = new Padding(3, 5, 3, 10)
         };
@@ -116,6 +123,15 @@ internal sealed class SettingsForm : Form
         tabs.TabPages.Add(Page("Remote upload", remote));
         tabs.TabPages.Add(FieldPage("Remote fields", fields, options.Fields,
             "Only checked fields are sent to the remote receiver. This selection is independent of the MFD."));
+
+        var startup = CreatePage("Startup");
+        AddText(startup, "Startup options", true);
+        startup.Controls.Add(startWithWindows);
+        if (!installed) AddText(startup, "Install the application using Setup to enable Windows sign-in startup.");
+        startup.Controls.Add(autoStartCollection);
+        AddText(startup, "Automatic collection uses your saved destinations and field selections, including after an update. " +
+            "Remote upload can start without another confirmation when enabled.");
+        tabs.TabPages.Add(Page("Startup", startup));
 
         var updates = CreatePage("Updates");
         AddText(updates, "Application updates", true);
@@ -143,6 +159,7 @@ internal sealed class SettingsForm : Form
                     GamePort = (int)port.Value, IntervalSeconds = (int)interval.Value,
                     Endpoint = endpoint.Text.Trim(), AutomaticUpdateChecks = automaticUpdates.Checked,
                     IncludePreviewUpdates = previewUpdates.Checked, Fields = Selected(fields),
+                    AutoStartCollection = autoStartCollection.Checked,
                     UsageStatisticsEnabled = usageStatistics.Checked, UsageNoticeShown = options.UsageNoticeShown,
                     RemoteEnabled = remoteEnabled.Checked, MfdEnabled = mfdEnabled.Checked,
                     MfdAddress = (mfdAddress.SelectedItem as AddressItem)?.Address ?? "",
@@ -220,11 +237,28 @@ internal sealed class SettingsForm : Form
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new(SizeType.AutoSize));
-        var show = new CheckBox { Text = "Show", AutoSize = true, Anchor = AnchorStyles.Left };
+        var show = new CheckBox { Name = title, Text = "Show", AutoSize = true, Anchor = AnchorStyles.Left };
         show.CheckedChanged += (_, _) => input.UseSystemPasswordChar = !show.Checked;
         layout.Controls.Add(input, 0, 0);
         layout.Controls.Add(show, 1, 0);
         AddRow(page, title, layout);
+    }
+
+    internal void VerifySmokeTest()
+    {
+        var gameShow = Controls.Find("Telemetry passphrase", true).OfType<CheckBox>().Single();
+        var keyShow = Controls.Find("API key", true).OfType<CheckBox>().Single();
+        if (!gamePassphrase.UseSystemPasswordChar || !apiKey.UseSystemPasswordChar ||
+            Controls.Find("exampleServer", true).OfType<LinkLabel>().Count() != 1)
+            throw new InvalidOperationException("Settings password controls or example link are invalid.");
+        gameShow.Checked = true;
+        if (gamePassphrase.UseSystemPasswordChar || !apiKey.UseSystemPasswordChar)
+            throw new InvalidOperationException("Game passphrase visibility is not independent.");
+        keyShow.Checked = true;
+        gameShow.Checked = false;
+        if (!gamePassphrase.UseSystemPasswordChar || apiKey.UseSystemPasswordChar)
+            throw new InvalidOperationException("API key visibility is not independent.");
+        keyShow.Checked = false;
     }
 
     private static TabPage FieldPage(string title, TreeView tree, HashSet<string> selected, string description)
