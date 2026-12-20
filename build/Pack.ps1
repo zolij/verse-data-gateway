@@ -55,11 +55,13 @@ if ($setups.Count -ne 1) { throw 'Expected exactly one Velopack installer.' }
 if ($Thumbprint.Length -gt 0) {
     & "$PSScriptRoot/Assert-Signatures.ps1" -Paths $setups[0].FullName -Thumbprint $Thumbprint -Version $Version
 }
+$outputPath = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$wrapperDirectory = Join-Path (Split-Path $outputPath -Parent) ((Split-Path $outputPath -Leaf) + '-wrapper')
 dotnet publish src/VerseDataGateway.Installer -c Release -r win-x64 `
-    -o artifacts/installer-wrapper "-p:Version=$Version" "-p:InstallerPayload=$($setups[0].FullName)" `
+    -o $wrapperDirectory "-p:Version=$Version" "-p:InstallerPayload=$($setups[0].FullName)" `
     -p:RestoreLockedMode=true
 if ($LASTEXITCODE -ne 0) { throw 'Installer wrapper publish failed.' }
-Copy-Item artifacts/installer-wrapper/VerseDataGateway.Installer.exe $setups[0].FullName -Force
+Copy-Item (Join-Path $wrapperDirectory 'VerseDataGateway.Installer.exe') $setups[0].FullName -Force
 if ($Thumbprint.Length -gt 0) {
     Invoke-FileSigning -Paths $setups[0].FullName -Thumbprint $Thumbprint
     & "$PSScriptRoot/Assert-Signatures.ps1" -Paths $setups[0].FullName -Thumbprint $Thumbprint -Version $Version
