@@ -23,6 +23,7 @@ $startupCommand = '"' + $exe + '"'
 $oldTestMode = $env:VDG_INSTALLER_TEST
 $env:VDG_INSTALLER_TEST = '1'
 $verified = $false
+$startupRemainingAfterUninstall = $false
 function Run-App([string[]]$AppArguments) {
     $updaterPath = Join-Path $root 'Update.exe'
     for ($i = 0; $i -lt 300; $i++) {
@@ -141,6 +142,13 @@ try {
         }
     } finally {
         $env:VDG_INSTALLER_TEST = $oldTestMode
+        $startupEntry = Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue
+        if ($null -ne $startupEntry) {
+            $startupRemainingAfterUninstall = $true
+            if ($startupEntry.$runName -eq $startupCommand) {
+                Remove-ItemProperty -Path $runKey -Name $runName
+            }
+        }
         if (Test-Path $settings) { Remove-Item -LiteralPath $settings }
         if (Test-Path $key) { Remove-Item -LiteralPath $key }
         if ((Test-Path $settingsRoot) -and @(Get-ChildItem -Force $settingsRoot).Count -eq 0) {
@@ -149,7 +157,7 @@ try {
     }
 }
 if (Test-Path $exe) { throw 'Uninstall left the installed application executable behind.' }
-if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
+if ($startupRemainingAfterUninstall) {
     throw 'Uninstall left the Windows startup entry behind.'
 }
 Write-Output 'Verified uninstall.'
