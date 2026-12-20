@@ -126,9 +126,16 @@ public sealed class ContractTests
     {
         var options = JsonSerializer.Deserialize<GatewayOptions>("""{"fields":null}""", WireJson.Options)!;
         Assert.Throws<ArgumentException>(() => options.Validate(false));
+        var skippedVersion = JsonSerializer.Deserialize<GatewayOptions>("""{"skipped_update_version":null}""", WireJson.Options)!;
+        var error = Assert.Throws<ArgumentException>(() => skippedVersion.Validate(false));
+        Assert.Contains("skipped update version", error.Message);
         Assert.Throws<ArgumentException>(() => new GatewayOptions { Fields = ["actor.future.secret"] }.Validate(false));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<GatewayOptions>("""{"unknown":true}""", WireJson.Options));
     }
+
+    [Fact]
+    public void MalformedSettingsAreReportedAsJsonErrors() =>
+        Assert.ThrowsAny<JsonException>(() => SettingsStore.DeserializeSettings("{bad"));
 
     [WindowsFact]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -160,7 +167,7 @@ public sealed class ContractTests
             Assert.Throws<CryptographicException>(() => store.Load());
             File.Delete(Path.Combine(path, "api-key.bin"));
             File.WriteAllText(Path.Combine(path, "settings.json"), "{bad");
-            Assert.Throws<JsonException>(() => store.Load());
+            Assert.ThrowsAny<JsonException>(() => store.Load());
         }
         finally
         {
