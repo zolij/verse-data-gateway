@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Diagnostics;
 using VerseDataGateway.Core;
 
 namespace VerseDataGateway.Windows;
@@ -81,7 +82,7 @@ internal sealed class SettingsForm : Form
         AddText(connection, "Game connection", true);
         AddText(connection, "The game service is accessed on this PC. Enter its passphrase when authentication is enabled. The passphrase is protected for this Windows account. Paired MFD displays can trigger actions supported and enabled by the game. Collection starts only when you choose Start.");
         AddRow(connection, "Game port", port);
-        AddRow(connection, "Telemetry passphrase", gamePassphrase);
+        AddPasswordRow(connection, "Telemetry passphrase", gamePassphrase);
         tabs.TabPages.Add(Page("Game", connection));
 
         var remote = CreatePage("Remote upload");
@@ -89,8 +90,29 @@ internal sealed class SettingsForm : Form
         remote.Controls.Add(remoteEnabled);
         AddText(remote, "Only fields selected on the Remote fields tab are uploaded. Remote upload is independent of the local MFD.");
         AddRow(remote, "Receiver WSS URL", endpoint);
-        AddRow(remote, "API key", apiKey);
+        AddPasswordRow(remote, "API key", apiKey);
         AddRow(remote, "Interval (seconds)", interval);
+        var exampleServer = new LinkLabel
+        {
+            Text = "Example server: github.com/zolij/verse-data-server",
+            AutoSize = true, Margin = new Padding(3, 5, 3, 10)
+        };
+        exampleServer.LinkClicked += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://github.com/zolij/verse-data-server")
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                MessageBox.Show(this, "Could not open the example server link.\n\n" + ex.Message,
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        };
+        remote.Controls.Add(exampleServer);
         tabs.TabPages.Add(Page("Remote upload", remote));
         tabs.TabPages.Add(FieldPage("Remote fields", fields, options.Fields,
             "Only checked fields are sent to the remote receiver. This selection is independent of the MFD."));
@@ -191,6 +213,18 @@ internal sealed class SettingsForm : Form
         row.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
         row.Controls.Add(control, 1, 0);
         page.Controls.Add(row);
+    }
+
+    private static void AddPasswordRow(FlowLayoutPanel page, string title, TextBox input)
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new(SizeType.AutoSize));
+        var show = new CheckBox { Text = "Show", AutoSize = true, Anchor = AnchorStyles.Left };
+        show.CheckedChanged += (_, _) => input.UseSystemPasswordChar = !show.Checked;
+        layout.Controls.Add(input, 0, 0);
+        layout.Controls.Add(show, 1, 0);
+        AddRow(page, title, layout);
     }
 
     private static TabPage FieldPage(string title, TreeView tree, HashSet<string> selected, string description)
