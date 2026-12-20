@@ -69,6 +69,7 @@ try {
     if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
         throw 'A fresh installation enabled Windows startup.'
     }
+    Run-App -AppArguments @('--isolated-ui-startup-smoke-test')
     Run-App -AppArguments @('--enable-startup-smoke-test')
     if ((Get-ItemProperty -Path $runKey -Name $runName).$runName -ne $startupCommand) {
         throw 'Windows startup did not target the stable installed executable.'

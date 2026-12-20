@@ -244,12 +244,16 @@ internal sealed class SettingsForm : Form
         AddRow(page, title, layout);
     }
 
-    internal void VerifySmokeTest()
+    internal void VerifySmokeTest(bool? expectedStartupAvailable = null)
     {
         var gameShow = Controls.Find("Telemetry passphrase", true).OfType<CheckBox>().Single();
         var keyShow = Controls.Find("API key", true).OfType<CheckBox>().Single();
+        var originalPassphrase = gamePassphrase.Text;
+        var originalKey = apiKey.Text;
         if (!gamePassphrase.UseSystemPasswordChar || !apiKey.UseSystemPasswordChar ||
-            Controls.Find("exampleServer", true).OfType<LinkLabel>().Count() != 1)
+            Controls.Find("exampleServer", true).OfType<LinkLabel>().Count() != 1 ||
+            autoStartCollection.Checked != Options.AutoStartCollection ||
+            (expectedStartupAvailable.HasValue && startWithWindows.Enabled != expectedStartupAvailable.Value))
             throw new InvalidOperationException("Settings password controls or example link are invalid.");
         gameShow.Checked = true;
         if (gamePassphrase.UseSystemPasswordChar || !apiKey.UseSystemPasswordChar)
@@ -259,6 +263,8 @@ internal sealed class SettingsForm : Form
         if (!gamePassphrase.UseSystemPasswordChar || apiKey.UseSystemPasswordChar)
             throw new InvalidOperationException("API key visibility is not independent.");
         keyShow.Checked = false;
+        if (gamePassphrase.Text != originalPassphrase || apiKey.Text != originalKey)
+            throw new InvalidOperationException("Changing password visibility altered a credential.");
     }
 
     private static TabPage FieldPage(string title, TreeView tree, HashSet<string> selected, string description)
