@@ -33,6 +33,40 @@ traffic is unencrypted and can be observed or modified; use a trusted network.
 Remote upload is optional and has its own field selection. Both destinations
 and their field selections are disabled by default on a fresh installation.
 
+### Remote telemetry sharing
+
+**Send only to a receiver whose operator you trust.** Under **Settings > Remote
+fields**, choose individual game-data fields; selecting a group selects all its
+fields. **Select all** may include player/vehicle names, locations, contract
+details and shard identifiers. **Clear all** affects only remote sharing, not
+the MFD. New protocol fields are not automatically selected.
+
+Selected data is sent as snapshots, applicable numeric window statistics and
+events. Each telemetry batch also includes technical metadata (versions,
+generated IDs, sequences, UTC timestamps, frame counts and loss counters)
+that the field checkboxes cannot exclude. The API key authenticates to the
+receiver; the local game passphrase is not forwarded. The receiver and its
+hosting/network providers can observe normal network metadata such as your IP
+address. WSS protects transit, but the receiver can read, retain and share the
+data. Its operator controls retention and access; already sent data cannot be
+recalled. See the [complete disclosure](PROTOCOL.md#data-sharing-and-approval).
+
+When applying settings, enabling remote upload, changing its enabled receiver
+URL or adding remote fields requires explicit approval. The dialog shows the
+final receiver, selected fields and warnings; check the acknowledgement and
+choose **Approve remote upload**. Cancel or closing does not apply changes or
+stop the current collection. Disabling upload or removing fields does not
+require new approval. Existing enabled settings remain active when unchanged.
+After saving, manual/automatic starts and reconnects use those settings without
+another prompt.
+
+**Game-data sharing is one-way.** The remote receiver cannot send instructions
+to the game or trigger game actions through the upload connection. Its
+acknowledgements, delivery errors/rate limits and ping/pong are not game
+commands. Paired local MFD controls use a separate interface.
+
+### Application usage statistics
+
 Before installing, Setup explains application usage statistics and offers a
 checkbox to disable them. The default choice is enabled. Clear **Send
 application usage statistics** to disable them before the first report, or
