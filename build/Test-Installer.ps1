@@ -1,10 +1,28 @@
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [Parameter(Mandatory)][string]$Version
+    [Parameter(Mandatory)][string]$Version,
+    [string]$UpgradeFeed = '',
+    [string]$Thumbprint = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows) { throw 'Installer verification requires Windows.' }
+if ($Thumbprint.Length -gt 0) {
+    if ($UpgradeFeed.Length -eq 0) { throw 'Signed installer verification requires a prebuilt signed UpgradeFeed.' }
+    & "$PSScriptRoot/Assert-Signatures.ps1" -Paths $Installer -Thumbprint $Thumbprint -Version $Version
+}
+$feed = if ($UpgradeFeed.Length -gt 0) { (Resolve-Path -LiteralPath $UpgradeFeed).Path } else { '' }
+if ($feed.Length -gt 0) {
+    $base = [version]$Version.Split('-')[0]
+    $targetVersion = "$($base.Major).$($base.Minor).$($base.Build + 1)"
+    $index = Get-Content -LiteralPath (Join-Path $feed 'releases.win.json') -Raw | ConvertFrom-Json
+    $targets = @($index.Assets | Where-Object { $_.Version -eq $targetVersion -and $_.Type -in @('Full', 1) })
+    if ($targets.Count -ne 1) { throw 'UpgradeFeed must contain exactly one full package for the next patch version.' }
+    if ($Thumbprint.Length -gt 0) {
+        & "$PSScriptRoot/Assert-Package.ps1" -PublishDirectory (Join-Path (Split-Path $feed -Parent) 'publish') `
+            -OutputDirectory $feed -Version $targetVersion -Thumbprint $Thumbprint
+    }
+}
 $root = Join-Path $env:LOCALAPPDATA 'Spaceling.VerseDataGateway'
 $settingsRoot = Join-Path $env:LOCALAPPDATA 'VerseDataGateway'
 if ((Test-Path $root) -or (Test-Path $settingsRoot)) {
@@ -51,6 +69,12 @@ function Run-App([string[]]$AppArguments) {
     Get-Content $stdout, $stderr
     if ($process.ExitCode -ne 0) { throw "Installed application exited with $($process.ExitCode)." }
 }
+function Verify-InstalledSignatures([string]$InstalledVersion) {
+    if ($Thumbprint.Length -eq 0) { return }
+    $installedFiles = @('VerseDataGateway.exe', 'VerseDataGateway.dll', 'VerseDataGateway.Core.dll') |
+        ForEach-Object { Join-Path $root "current/$_" }
+    & "$PSScriptRoot/Assert-Signatures.ps1" -Paths $installedFiles -Thumbprint $Thumbprint -Version $InstalledVersion
+}
 try {
     $uiTest = Start-Process (Resolve-Path $Installer).Path -ArgumentList '--privacy-ui-smoke-test' -PassThru
     if (-not $uiTest.WaitForExit(30000)) {
@@ -84,6 +108,7 @@ try {
     $settingsHash = (Get-FileHash $settings).Hash
     $keyHash = (Get-FileHash $key).Hash
     $baseline = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion
+    Verify-InstalledSignatures -InstalledVersion $Version
     Run-App -AppArguments @('--smoke-test')
     Run-App -AppArguments @('--disable-startup-smoke-test')
     if ($null -ne (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue)) {
@@ -92,9 +117,11 @@ try {
     Run-App -AppArguments @('--enable-startup-smoke-test')
     $baseVersion = [version]$Version.Split('-')[0]
     $next = "$($baseVersion.Major).$($baseVersion.Minor).$($baseVersion.Build + 1)"
-    Write-Output 'Building an unsigned stable-channel package only for local upgrade verification; it must not be published.'
-    & ./build/Pack.ps1 -Version $next -Channel win -PublishDirectory artifacts/upgrade-publish -OutputDirectory artifacts/upgrade-feed
-    $feed = (Resolve-Path artifacts/upgrade-feed).Path
+    if ($feed.Length -eq 0) {
+        Write-Output 'Building an unsigned stable-channel package only for local upgrade verification; it must not be published.'
+        & "$PSScriptRoot/Pack.ps1" -Version $next -Channel win -PublishDirectory artifacts/upgrade-publish -OutputDirectory artifacts/upgrade-feed
+        $feed = (Resolve-Path artifacts/upgrade-feed).Path
+    }
     Run-App -AppArguments @('--download-update-smoke-test', $feed)
     Run-App -AppArguments @('--smoke-test')
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion -ne $baseline) {
@@ -107,6 +134,7 @@ try {
         Start-Sleep -Milliseconds 200
     }
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion -ne $expected) { throw 'Approved update was not applied.' }
+    Verify-InstalledSignatures -InstalledVersion $next
     Start-Sleep -Seconds 3
     Run-App -AppArguments @('--smoke-test')
     if ((Get-ItemProperty -Path $runKey -Name $runName).$runName -ne $startupCommand) {
