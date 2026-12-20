@@ -88,7 +88,8 @@ port at `127.0.0.1:29420`. Results and limitations are in the
    Under **Game**, set the game port and enter the telemetry passphrase when
    the game requires authentication. It is protected for the current Windows
    account and used for both telemetry and game-control requests. Apply the
-   settings.
+   settings. The **Telemetry passphrase** and remote **API key** fields each
+   have an independent **Show password** checkbox; both start masked.
 
    In the tested PTU build, the game profile stored the value in the
    `GameTelemetryPassphrase` attribute of
