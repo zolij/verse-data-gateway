@@ -159,6 +159,7 @@ internal sealed class TrayContext : ApplicationContext
         }
         if (smokeTest)
         {
+            SettingsForm.VerifyRemoteUploadSmokeTest();
             using var settings = new SettingsForm(options, key);
             settings.Show();
             settings.Refresh();

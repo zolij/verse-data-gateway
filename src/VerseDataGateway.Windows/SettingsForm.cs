@@ -36,7 +36,8 @@ internal sealed class SettingsForm : Form
     public bool StartWithWindows => startWithWindows.Checked;
 
     public SettingsForm(GatewayOptions options, string key, string telemetryPassphrase = "",
-        bool collectionRunning = false, bool installed = false, bool windowsStartupEnabled = false)
+        bool collectionRunning = false, bool installed = false, bool windowsStartupEnabled = false,
+        Func<GatewayOptions, bool>? remoteUploadApproval = null)
     {
         Options = options;
         Text = "Settings - " + TrayContext.ProductName;
@@ -49,6 +50,11 @@ internal sealed class SettingsForm : Form
         apiKey.Text = key;
         gamePassphrase.Text = telemetryPassphrase;
         remoteEnabled.Checked = options.RemoteEnabled;
+        var explicitlyEnabled = false;
+        remoteEnabled.CheckedChanged += (_, _) =>
+        {
+            if (remoteEnabled.Checked) explicitlyEnabled = true;
+        };
         mfdEnabled.Checked = options.MfdEnabled;
         mfdPort.Value = options.MfdPort;
         automaticUpdates.Checked = options.AutomaticUpdateChecks;
@@ -94,7 +100,14 @@ internal sealed class SettingsForm : Form
         var remote = CreatePage("Remote upload");
         AddText(remote, "Optional remote upload", true);
         remote.Controls.Add(remoteEnabled);
-        AddText(remote, "Only fields selected on the Remote fields tab are uploaded. Remote upload is independent of the local MFD.");
+        AddText(remote, RemoteUploadConsent.TrustNotice);
+        AddText(remote, RemoteUploadConsent.DataNotice);
+        AddText(remote, "Choose individual fields on the Remote fields tab. Selecting a group selects all its fields; " +
+            "Select all and Clear all affect only remote sharing. The allowlist starts empty and new protocol fields are not " +
+            "automatically selected. This selection is independent of local MFD fields.");
+        AddText(remote, RemoteUploadConsent.MetadataNotice);
+        AddText(remote, RemoteUploadConsent.DirectionNotice);
+        AddText(remote, "Apply settings asks for explicit approval when enabling remote upload, changing its receiver or adding remote fields.");
         AddRow(remote, "Receiver WSS URL", endpoint);
         AddPasswordRow(remote, "API key", apiKey);
         AddRow(remote, "Interval (seconds)", interval);
@@ -122,7 +135,8 @@ internal sealed class SettingsForm : Form
         remote.Controls.Add(exampleServer);
         tabs.TabPages.Add(Page("Remote upload", remote));
         tabs.TabPages.Add(FieldPage("Remote fields", fields, options.Fields,
-            "Only checked fields are sent to the remote receiver. This selection is independent of the MFD."));
+            "Only checked game-data fields are sent to the remote receiver. Technical batch metadata is always included. " +
+            "Review the Remote upload tab for transmitted data and trust warnings. This selection is independent of the MFD."));
 
         var startup = CreatePage("Startup");
         AddText(startup, "Startup options", true);
@@ -148,7 +162,7 @@ internal sealed class SettingsForm : Form
         tabs.TabPages.Add(Page("Privacy", privacy));
 
         var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8), FlowDirection = FlowDirection.RightToLeft };
-        var save = new Button { Text = "Apply settings", AutoSize = true };
+        var save = new Button { Name = "applySettings", Text = "Apply settings", AutoSize = true };
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
         save.Click += (_, _) =>
         {
@@ -168,6 +182,17 @@ internal sealed class SettingsForm : Form
                 next.Validate(requireDestination: false);
                 if (ApiKey.Any(char.IsControl)) throw new ArgumentException("API key cannot contain control characters.");
                 GameTelemetryAuthorization.Validate(GamePassphrase);
+                if (RemoteUploadConsent.RequiresApproval(options, next, explicitlyEnabled))
+                {
+                    var approved = false;
+                    if (remoteUploadApproval is not null) approved = remoteUploadApproval(next);
+                    else
+                    {
+                        using var consent = new RemoteUploadConsentForm(next);
+                        approved = consent.ShowDialog(this) == DialogResult.OK;
+                    }
+                    if (!approved) return;
+                }
                 if (collectionRunning && MessageBox.Show(this,
                         "Applying settings stops collection, clears the remote queue, and disconnects local devices. Continue?",
                         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
@@ -197,7 +222,12 @@ internal sealed class SettingsForm : Form
             var width = Math.Max(200, page.ClientSize.Width - page.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8);
             foreach (Control child in page.Controls)
             {
-                if (child is TableLayoutPanel row) row.Width = width;
+                if (child is TableLayoutPanel row)
+                {
+                    row.MinimumSize = new Size(width, 0);
+                    row.MaximumSize = new Size(width, 0);
+                    row.Width = width;
+                }
                 else if (child is Label label) label.MaximumSize = new Size(width, 0);
             }
         };
@@ -222,26 +252,37 @@ internal sealed class SettingsForm : Form
         page.Controls.Add(label);
     }
 
-    private static void AddRow(FlowLayoutPanel page, string title, Control control)
+    private static void AddRow(FlowLayoutPanel page, string title, Control control, Control? trailing = null)
     {
-        var row = new TableLayoutPanel { Width = 680, Height = 38, ColumnCount = 2, Margin = new Padding(0, 3, 0, 3) };
-        row.ColumnStyles.Add(new(SizeType.Absolute, 165));
+        var row = new TableLayoutPanel
+        {
+            Width = 680, MinimumSize = new Size(680, 0), MaximumSize = new Size(680, 0),
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = trailing is null ? 2 : 3, RowCount = 1, Margin = new Padding(0, 3, 0, 3)
+        };
+        row.ColumnStyles.Add(new(SizeType.AutoSize));
         row.ColumnStyles.Add(new(SizeType.Percent, 100));
-        row.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        if (trailing is not null) row.ColumnStyles.Add(new(SizeType.AutoSize));
+        row.RowStyles.Add(new(SizeType.AutoSize));
+        row.Controls.Add(new Label
+        {
+            Name = title + " label", Text = title, AutoSize = true, Anchor = AnchorStyles.Left
+        }, 0, 0);
         row.Controls.Add(control, 1, 0);
+        if (trailing is not null) row.Controls.Add(trailing, 2, 0);
         page.Controls.Add(row);
     }
 
     private static void AddPasswordRow(FlowLayoutPanel page, string title, TextBox input)
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new(SizeType.AutoSize));
-        var show = new CheckBox { Name = title, Text = "Show", AutoSize = true, Anchor = AnchorStyles.Left };
+        input.AccessibleName = title;
+        var show = new CheckBox
+        {
+            Name = title, Text = "Show password", AccessibleName = "Show " + title,
+            AutoSize = true, Anchor = AnchorStyles.Left
+        };
         show.CheckedChanged += (_, _) => input.UseSystemPasswordChar = !show.Checked;
-        layout.Controls.Add(input, 0, 0);
-        layout.Controls.Add(show, 1, 0);
-        AddRow(page, title, layout);
+        AddRow(page, title, input, show);
     }
 
     internal void VerifySmokeTest(bool? expectedStartupAvailable = null)
@@ -265,18 +306,115 @@ internal sealed class SettingsForm : Form
         keyShow.Checked = false;
         if (gamePassphrase.Text != originalPassphrase || apiKey.Text != originalKey)
             throw new InvalidOperationException("Changing password visibility altered a credential.");
+        VerifyLayoutSmokeTest();
+    }
+
+    private void VerifyLayoutSmokeTest()
+    {
+        var tabs = Controls.OfType<TabControl>().Single();
+        var originalTab = tabs.SelectedTab;
+        var originalSize = Size;
+        var originalFont = Font;
+        using var largerFont = new Font(originalFont.FontFamily, originalFont.Size * 1.5f);
+        try
+        {
+            foreach (var font in new[] { originalFont, largerFont })
+            {
+                Font = font;
+                foreach (var size in new[] { MinimumSize, originalSize })
+                {
+                    Size = size;
+                    foreach (var input in new[] { gamePassphrase, apiKey })
+                    {
+                        var row = (TableLayoutPanel)input.Parent!;
+                        var page = (FlowLayoutPanel)row.Parent!;
+                        tabs.SelectedTab = (TabPage)page.Parent!;
+                        page.ScrollControlIntoView(row);
+                        PerformLayout();
+                        var label = (Label)row.GetControlFromPosition(0, 0)!;
+                        var show = (CheckBox)row.GetControlFromPosition(2, 0)!;
+                        if (!label.Visible || !input.Visible || !show.Visible ||
+                            label.Width < label.PreferredSize.Width || show.Width < show.PreferredSize.Width ||
+                            input.Width < 100 || label.Right > input.Left || input.Right > show.Left ||
+                            show.Right + show.Margin.Right > row.ClientSize.Width ||
+                            row.Height < Math.Max(input.Bottom, show.Bottom))
+                            throw new InvalidOperationException("A password label, input or Show password control is clipped.");
+                    }
+                    foreach (var title in new[] { "Remote fields", "MFD fields" })
+                    {
+                        tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == title);
+                        PerformLayout();
+                        var description = tabs.SelectedTab.Controls.Find("fieldDescription", true).OfType<Label>().Single();
+                        var layout = (TableLayoutPanel)description.Parent!;
+                        var width = layout.ClientSize.Width - layout.Padding.Horizontal - description.Margin.Horizontal;
+                        if (description.Width > width || description.MaximumSize.Width != width ||
+                            description.Height < description.GetPreferredSize(new Size(width, 0)).Height)
+                            throw new InvalidOperationException("A field-selection description is not wrapped to the available width.");
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Font = originalFont;
+            Size = originalSize;
+            tabs.SelectedTab = originalTab;
+        }
+    }
+
+    internal static void VerifyRemoteUploadSmokeTest()
+    {
+        RemoteUploadConsentForm.VerifySmokeTest();
+        var original = new GatewayOptions();
+        var attempts = new List<GatewayOptions>();
+        using var settings = new SettingsForm(original, "synthetic-secret-key", "synthetic-secret-passphrase",
+            collectionRunning: true, remoteUploadApproval: next => { attempts.Add(next); return false; });
+        settings.Show();
+        settings.remoteEnabled.Checked = true;
+        settings.endpoint.Text = "wss://first.synthetic.example/telemetry";
+        settings.fields.Nodes[0].Checked = true;
+        var save = settings.Controls.Find("applySettings", true).OfType<Button>().Single();
+        save.PerformClick();
+        if (settings.DialogResult == DialogResult.OK || settings.Options != original || attempts.Count != 1)
+            throw new InvalidOperationException("Declining consent committed settings or bypassed the approval gate.");
+        settings.endpoint.Text = "wss://second.synthetic.example/telemetry";
+        save.PerformClick();
+        if (attempts.Count != 2 || attempts[1].Endpoint != settings.endpoint.Text ||
+            attempts[1].Fields.Count == 0 || settings.Options != original)
+            throw new InvalidOperationException("Remote upload consent reused stale settings.");
+        settings.Close();
+
+        using var approved = new SettingsForm(original, "", remoteUploadApproval: _ => true);
+        approved.Show();
+        approved.remoteEnabled.Checked = true;
+        approved.endpoint.Text = "wss://approved.synthetic.example/telemetry";
+        approved.Controls.Find("applySettings", true).OfType<Button>().Single().PerformClick();
+        if (approved.DialogResult != DialogResult.OK || !approved.Options.RemoteEnabled ||
+            approved.Options.Endpoint != approved.endpoint.Text || original.RemoteEnabled)
+            throw new InvalidOperationException("Approving remote upload did not apply only the proposed settings.");
+        approved.Close();
     }
 
     private static TabPage FieldPage(string title, TreeView tree, HashSet<string> selected, string description)
     {
         var page = new TabPage(title);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.Percent, 100));
-        layout.Controls.Add(new Label { Text = description + "\nSelecting a group selects every field in it. Names and other values may be private.",
-            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 8) }, 0, 0);
+        var descriptionLabel = new Label
+        {
+            Name = "fieldDescription",
+            Text = description + "\nSelecting a group selects every field in it. Names and other values may be private.",
+            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 8)
+        };
+        void WrapDescription() => descriptionLabel.MaximumSize = new Size(
+            Math.Max(1, layout.ClientSize.Width - layout.Padding.Horizontal - descriptionLabel.Margin.Horizontal), 0);
+        layout.SizeChanged += (_, _) => WrapDescription();
+        WrapDescription();
+        layout.Controls.Add(descriptionLabel, 0, 0);
         var count = new Label { AutoSize = true, Padding = new Padding(0, 0, 0, 8) };
         layout.Controls.Add(count, 0, 1);
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };

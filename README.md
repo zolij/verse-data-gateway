@@ -88,7 +88,8 @@ port at `127.0.0.1:29420`. Results and limitations are in the
    Under **Game**, set the game port and enter the telemetry passphrase when
    the game requires authentication. It is protected for the current Windows
    account and used for both telemetry and game-control requests. Apply the
-   settings.
+   settings. The **Telemetry passphrase** and remote **API key** fields each
+   have an independent **Show password** checkbox; both start masked.
 
    In the tested PTU build, the game profile stored the value in the
    `GameTelemetryPassphrase` attribute of
@@ -114,6 +115,9 @@ Windows startup and automatic collection are off by default and can be enabled
 independently in **Settings > Startup**. Windows startup requires an installed
 copy; automatic collection also works in portable copies and after updates.
 If enabled, saved destinations may receive telemetry without another prompt.
+Remote-sharing changes require approval when applying settings, not on every
+collection start or reconnect. Existing enabled remote configurations remain
+enabled when unchanged.
 Local MFD access and remote upload are disabled on a fresh install; no network
 interface or fields are selected automatically. Each field tab offers **Select all** and
 **Clear all** for that destination only. Fields can include player names,
@@ -335,8 +339,46 @@ operator setup.
 Remote upload is optional and independent of the MFD. In **Settings > Remote
 upload**, enable it and configure the WSS URL, API key and interval. Choose the
 fields to upload under **Remote fields**; this selection does not change the
-MFD fields. Apply settings and start collection, or opt in to automatic
-collection under **Settings > Startup**.
+MFD fields. Only checked leaf fields are shared: checking a group selects every
+field in it. **Select all** includes potentially private fields; **Clear all**
+clears only the remote selection. The allowlist starts empty, and new protocol
+fields are not automatically selected. An empty selection can be saved but
+cannot start a configured remote upload.
+
+**Send only to a receiver whose operator you trust.** Selected data can include
+player and vehicle names, locations, contract details, shard/game identifiers,
+vehicle state, actor vitals and events, depending on your selection and what
+the game supplies. The receiver can read, store and share received data; its
+operator controls retention, access and further use. WSS encrypts traffic in
+transit, not against the receiver or a TLS-terminating proxy. Already sent data
+cannot be recalled.
+
+Every telemetry batch also carries application/schema versions, generated
+session/stream/batch IDs, sequence numbers, UTC window/receive timestamps,
+received-frame counts and loss counters. Field selection does **not** exclude
+these technical metadata. The configured API key is sent to the receiver for
+authentication, and the receiver and hosting/network providers can observe
+network metadata such as your source IP address. The local game passphrase
+is not forwarded. See [the data-sharing details](docs/PROTOCOL.md#data-sharing-and-approval).
+
+**Apply settings** asks for explicit approval when enabling remote upload
+(including switching it off and back on), changing the enabled receiver's full
+URL, or adding remote fields. The confirmation shows the final receiver,
+selected field paths and data/trust notices. Check the acknowledgement and
+choose **Approve remote upload** to proceed; Cancel or closing the dialog
+leaves the settings editor open without applying changes or stopping an
+existing collection. Removing fields or disabling upload needs no new approval.
+Unchanged previously enabled configurations keep working without a new prompt.
+Apply settings and start collection, or opt in to automatic collection under
+**Settings > Startup**; subsequent starts and reconnects use saved settings
+without another approval.
+
+**Game-data sharing is one-way: game > gateway > remote receiver.**
+The remote receiver cannot send instructions to the game or trigger game
+actions through this connection. Acknowledgements, delivery errors/rate limits
+and WebSocket ping/pong are protocol responses, not game commands.
+Paired local MFD displays use a separate interface and can trigger
+game-supported actions.
 
 Bring your own server implementing [the protocol and ACK contract](docs/PROTOCOL.md).
 An example is [Verse Data Server](https://github.com/zolij/verse-data-server).
