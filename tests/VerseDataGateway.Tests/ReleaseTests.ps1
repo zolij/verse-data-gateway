@@ -47,23 +47,32 @@ try {
 
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vdg-release-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporary | Out-Null
+$gitState = [pscustomobject]@{ Dirty = @(' M README.md') }
+Set-Item -Path Function:\git -Value {
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'status') { return $gitState.Dirty }
+    if ($args[0] -eq 'rev-parse') { return ('a' * 40) }
+    throw 'Unexpected git operation in a release test.'
+}.GetNewClosure()
 try {
+    $probe = Join-Path $temporary 'mock-scope.ps1'
+    [IO.File]::WriteAllText($probe, 'git status --porcelain')
+    $probeResult = @(& $probe)
+    if ($probeResult.Count -ne 1 -or $probeResult[0] -cne ' M README.md') {
+        throw 'The git mock lost its state when invoked from another script.'
+    }
+    $gitState.Dirty = @()
+    if (@(& $probe).Count -ne 0) { throw 'The nested git mock did not observe updated test state.' }
     $output = Join-Path $temporary 'output'
     if ($IsWindows) {
-        $dirty = @(' M README.md')
-        function git {
-            $global:LASTEXITCODE = 0
-            if ($args[0] -eq 'status') { return $script:dirty }
-            if ($args[0] -eq 'rev-parse') { return ('a' * 40) }
-            throw 'Unexpected git operation in a release test.'
-        }
+        $gitState.Dirty = @(' M README.md')
         $location = (Get-Location).Path
         Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $output } `
             'Commit or remove source changes*'
         if ((Get-Location).Path -ne $location -or (Test-Path -LiteralPath $output)) {
             throw 'A rejected release changed the working location or created artifacts.'
         }
-        $dirty = @()
+        $gitState.Dirty = @()
         New-Item -ItemType Directory -Path $output | Out-Null
         $marker = Join-Path $output 'existing-artifact'
         [IO.File]::WriteAllText($marker, 'keep')
