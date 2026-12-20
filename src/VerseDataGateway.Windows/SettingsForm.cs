@@ -36,7 +36,8 @@ internal sealed class SettingsForm : Form
     public bool StartWithWindows => startWithWindows.Checked;
 
     public SettingsForm(GatewayOptions options, string key, string telemetryPassphrase = "",
-        bool collectionRunning = false, bool installed = false, bool windowsStartupEnabled = false)
+        bool collectionRunning = false, bool installed = false, bool windowsStartupEnabled = false,
+        Func<GatewayOptions, bool>? remoteUploadApproval = null)
     {
         Options = options;
         Text = "Settings - " + TrayContext.ProductName;
@@ -49,6 +50,11 @@ internal sealed class SettingsForm : Form
         apiKey.Text = key;
         gamePassphrase.Text = telemetryPassphrase;
         remoteEnabled.Checked = options.RemoteEnabled;
+        var explicitlyEnabled = false;
+        remoteEnabled.CheckedChanged += (_, _) =>
+        {
+            if (remoteEnabled.Checked) explicitlyEnabled = true;
+        };
         mfdEnabled.Checked = options.MfdEnabled;
         mfdPort.Value = options.MfdPort;
         automaticUpdates.Checked = options.AutomaticUpdateChecks;
@@ -94,7 +100,14 @@ internal sealed class SettingsForm : Form
         var remote = CreatePage("Remote upload");
         AddText(remote, "Optional remote upload", true);
         remote.Controls.Add(remoteEnabled);
-        AddText(remote, "Only fields selected on the Remote fields tab are uploaded. Remote upload is independent of the local MFD.");
+        AddText(remote, RemoteUploadConsent.TrustNotice);
+        AddText(remote, RemoteUploadConsent.DataNotice);
+        AddText(remote, "Choose individual fields on the Remote fields tab. Selecting a group selects all its fields; " +
+            "Select all and Clear all affect only remote sharing. The allowlist starts empty and new protocol fields are not " +
+            "automatically selected. This selection is independent of local MFD fields.");
+        AddText(remote, RemoteUploadConsent.MetadataNotice);
+        AddText(remote, RemoteUploadConsent.DirectionNotice);
+        AddText(remote, "Apply settings asks for explicit approval when enabling remote upload, changing its receiver or adding remote fields.");
         AddRow(remote, "Receiver WSS URL", endpoint);
         AddPasswordRow(remote, "API key", apiKey);
         AddRow(remote, "Interval (seconds)", interval);
@@ -122,7 +135,8 @@ internal sealed class SettingsForm : Form
         remote.Controls.Add(exampleServer);
         tabs.TabPages.Add(Page("Remote upload", remote));
         tabs.TabPages.Add(FieldPage("Remote fields", fields, options.Fields,
-            "Only checked fields are sent to the remote receiver. This selection is independent of the MFD."));
+            "Only checked game-data fields are sent to the remote receiver. Technical batch metadata is always included. " +
+            "Review the Remote upload tab for transmitted data and trust warnings. This selection is independent of the MFD."));
 
         var startup = CreatePage("Startup");
         AddText(startup, "Startup options", true);
@@ -148,7 +162,7 @@ internal sealed class SettingsForm : Form
         tabs.TabPages.Add(Page("Privacy", privacy));
 
         var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8), FlowDirection = FlowDirection.RightToLeft };
-        var save = new Button { Text = "Apply settings", AutoSize = true };
+        var save = new Button { Name = "applySettings", Text = "Apply settings", AutoSize = true };
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
         save.Click += (_, _) =>
         {
@@ -168,6 +182,17 @@ internal sealed class SettingsForm : Form
                 next.Validate(requireDestination: false);
                 if (ApiKey.Any(char.IsControl)) throw new ArgumentException("API key cannot contain control characters.");
                 GameTelemetryAuthorization.Validate(GamePassphrase);
+                if (RemoteUploadConsent.RequiresApproval(options, next, explicitlyEnabled))
+                {
+                    var approved = false;
+                    if (remoteUploadApproval is not null) approved = remoteUploadApproval(next);
+                    else
+                    {
+                        using var consent = new RemoteUploadConsentForm(next);
+                        approved = consent.ShowDialog(this) == DialogResult.OK;
+                    }
+                    if (!approved) return;
+                }
                 if (collectionRunning && MessageBox.Show(this,
                         "Applying settings stops collection, clears the remote queue, and disconnects local devices. Continue?",
                         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
@@ -265,6 +290,39 @@ internal sealed class SettingsForm : Form
         keyShow.Checked = false;
         if (gamePassphrase.Text != originalPassphrase || apiKey.Text != originalKey)
             throw new InvalidOperationException("Changing password visibility altered a credential.");
+    }
+
+    internal static void VerifyRemoteUploadSmokeTest()
+    {
+        RemoteUploadConsentForm.VerifySmokeTest();
+        var original = new GatewayOptions();
+        var attempts = new List<GatewayOptions>();
+        using var settings = new SettingsForm(original, "synthetic-secret-key", "synthetic-secret-passphrase",
+            collectionRunning: true, remoteUploadApproval: next => { attempts.Add(next); return false; });
+        settings.Show();
+        settings.remoteEnabled.Checked = true;
+        settings.endpoint.Text = "wss://first.synthetic.example/telemetry";
+        settings.fields.Nodes[0].Checked = true;
+        var save = settings.Controls.Find("applySettings", true).OfType<Button>().Single();
+        save.PerformClick();
+        if (settings.DialogResult == DialogResult.OK || settings.Options != original || attempts.Count != 1)
+            throw new InvalidOperationException("Declining consent committed settings or bypassed the approval gate.");
+        settings.endpoint.Text = "wss://second.synthetic.example/telemetry";
+        save.PerformClick();
+        if (attempts.Count != 2 || attempts[1].Endpoint != settings.endpoint.Text ||
+            attempts[1].Fields.Count == 0 || settings.Options != original)
+            throw new InvalidOperationException("Remote upload consent reused stale settings.");
+        settings.Close();
+
+        using var approved = new SettingsForm(original, "", remoteUploadApproval: _ => true);
+        approved.Show();
+        approved.remoteEnabled.Checked = true;
+        approved.endpoint.Text = "wss://approved.synthetic.example/telemetry";
+        approved.Controls.Find("applySettings", true).OfType<Button>().Single().PerformClick();
+        if (approved.DialogResult != DialogResult.OK || !approved.Options.RemoteEnabled ||
+            approved.Options.Endpoint != approved.endpoint.Text || original.RemoteEnabled)
+            throw new InvalidOperationException("Approving remote upload did not apply only the proposed settings.");
+        approved.Close();
     }
 
     private static TabPage FieldPage(string title, TreeView tree, HashSet<string> selected, string description)
