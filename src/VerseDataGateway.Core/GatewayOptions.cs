@@ -7,13 +7,14 @@ public sealed record GatewayOptions
     public string Endpoint { get; init; } = "";
     public int IntervalSeconds { get; init; } = 5;
     public HashSet<string> Fields { get; init; } = [];
-    public bool RemoteEnabled { get; init; } = true;
+    public bool RemoteEnabled { get; init; }
     public bool MfdEnabled { get; init; }
     public string MfdAddress { get; init; } = "";
     public int MfdPort { get; init; } = 29421;
     public HashSet<string> MfdFields { get; init; } = [];
     public bool AutomaticUpdateChecks { get; init; } = true;
     public bool IncludePreviewUpdates { get; init; }
+    public bool AutoStartCollection { get; init; }
     public bool UsageStatisticsEnabled { get; init; } = true;
     public bool UsageNoticeShown { get; init; }
 

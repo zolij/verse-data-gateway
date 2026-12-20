@@ -6,18 +6,17 @@ using VerseDataGateway.Core;
 
 namespace VerseDataGateway.Windows;
 
-[SupportedOSPlatform("windows")]
 public sealed class SettingsStore(string? directory = null)
 {
     private readonly string root = directory ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VerseDataGateway");
 
+    [SupportedOSPlatform("windows")]
     public (GatewayOptions Options, string Key, string GamePassphrase) Load()
     {
         var path = Path.Combine(root, "settings.json");
         var options = File.Exists(path)
-            ? JsonSerializer.Deserialize<GatewayOptions>(File.ReadAllText(path), WireJson.Options)
-                ?? throw new JsonException("Settings cannot be null.")
+            ? DeserializeSettings(File.ReadAllText(path))
             : new GatewayOptions();
         options.Validate(requireDestination: false);
         var key = LoadSecret(Path.Combine(root, "api-key.bin"));
@@ -26,6 +25,16 @@ public sealed class SettingsStore(string? directory = null)
         return (options, key, gamePassphrase);
     }
 
+    internal static GatewayOptions DeserializeSettings(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var options = document.RootElement.Deserialize<GatewayOptions>(WireJson.Options)
+            ?? throw new JsonException("Settings cannot be null.");
+        return document.RootElement.TryGetProperty("remote_enabled", out _)
+            ? options : options with { RemoteEnabled = true };
+    }
+
+    [SupportedOSPlatform("windows")]
     public void Save(GatewayOptions options, string key, string gamePassphrase)
     {
         options.Validate(requireDestination: false);
@@ -78,6 +87,7 @@ public sealed class SettingsStore(string? directory = null)
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static string LoadSecret(string path)
     {
         if (!File.Exists(path)) return "";
@@ -89,6 +99,7 @@ public sealed class SettingsStore(string? directory = null)
     internal sealed class SettingsRollbackException(Exception innerException)
         : IOException("The previous credentials could not be restored. Verify both credentials before starting collection.", innerException);
 
+    [SupportedOSPlatform("windows")]
     private static void SaveSecret(string path, string value)
     {
         var clear = Encoding.UTF8.GetBytes(value);
