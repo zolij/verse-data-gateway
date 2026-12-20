@@ -58,8 +58,10 @@ port at `127.0.0.1:29420`. Results and limitations are in the
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
    install it for your Windows user, then launch it from the Start menu/tray.
    Supported target: Windows 11 x64. No separate .NET runtime is required.
-   Current previews are explicitly **unsigned**; Windows may show a
-   publisher/SmartScreen warning. Trusted signing requires external approval.
+   Preview builds are explicitly **unsigned**; Windows may warn or block
+   installation and execution. Check the release notes for signing status and
+   read the [Windows warning guidance](docs/INSTALLATION.md#windows-trust-and-warnings).
+   Stable releases require local signing and verification before publication.
    The ZIP from a successful [Actions run](https://github.com/zolij/verse-data-gateway/actions)
    remains available for portable use; extract all files before running the EXE.
 2. In the game's **Options > Comms, FOIP, VR & Head Tracking**, set
@@ -88,7 +90,8 @@ port at `127.0.0.1:29420`. Results and limitations are in the
    Under **Game**, set the game port and enter the telemetry passphrase when
    the game requires authentication. It is protected for the current Windows
    account and used for both telemetry and game-control requests. Apply the
-   settings.
+   settings. The **Telemetry passphrase** and remote **API key** fields each
+   have an independent **Show password** checkbox; both start masked.
 
    In the tested PTU build, the game profile stored the value in the
    `GameTelemetryPassphrase` attribute of
@@ -114,6 +117,9 @@ Windows startup and automatic collection are off by default and can be enabled
 independently in **Settings > Startup**. Windows startup requires an installed
 copy; automatic collection also works in portable copies and after updates.
 If enabled, saved destinations may receive telemetry without another prompt.
+Remote-sharing changes require approval when applying settings, not on every
+collection start or reconnect. Existing enabled remote configurations remain
+enabled when unchanged.
 Local MFD access and remote upload are disabled on a fresh install; no network
 interface or fields are selected automatically. Each field tab offers **Select all** and
 **Clear all** for that destination only. Fields can include player names,
@@ -316,7 +322,7 @@ never auto-install on startup. You can skip a version until a newer one is
 available; a manual check can still offer the skipped version.
 Unsigned preview updates require an explicit
 Settings opt-in. See [installation and update privacy](docs/INSTALLATION.md)
-and the [Code signing policy](docs/SIGNING.md).
+and the [local signing and release procedure](docs/SIGNING.md).
 
 The installer asks whether to send usage statistics before installation.
 Portable copies and silent installations ask on first launch instead.
@@ -335,8 +341,46 @@ operator setup.
 Remote upload is optional and independent of the MFD. In **Settings > Remote
 upload**, enable it and configure the WSS URL, API key and interval. Choose the
 fields to upload under **Remote fields**; this selection does not change the
-MFD fields. Apply settings and start collection, or opt in to automatic
-collection under **Settings > Startup**.
+MFD fields. Only checked leaf fields are shared: checking a group selects every
+field in it. **Select all** includes potentially private fields; **Clear all**
+clears only the remote selection. The allowlist starts empty, and new protocol
+fields are not automatically selected. An empty selection can be saved but
+cannot start a configured remote upload.
+
+**Send only to a receiver whose operator you trust.** Selected data can include
+player and vehicle names, locations, contract details, shard/game identifiers,
+vehicle state, actor vitals and events, depending on your selection and what
+the game supplies. The receiver can read, store and share received data; its
+operator controls retention, access and further use. WSS encrypts traffic in
+transit, not against the receiver or a TLS-terminating proxy. Already sent data
+cannot be recalled.
+
+Every telemetry batch also carries application/schema versions, generated
+session/stream/batch IDs, sequence numbers, UTC window/receive timestamps,
+received-frame counts and loss counters. Field selection does **not** exclude
+these technical metadata. The configured API key is sent to the receiver for
+authentication, and the receiver and hosting/network providers can observe
+network metadata such as your source IP address. The local game passphrase
+is not forwarded. See [the data-sharing details](docs/PROTOCOL.md#data-sharing-and-approval).
+
+**Apply settings** asks for explicit approval when enabling remote upload
+(including switching it off and back on), changing the enabled receiver's full
+URL, or adding remote fields. The confirmation shows the final receiver,
+selected field paths and data/trust notices. Check the acknowledgement and
+choose **Approve remote upload** to proceed; Cancel or closing the dialog
+leaves the settings editor open without applying changes or stopping an
+existing collection. Removing fields or disabling upload needs no new approval.
+Unchanged previously enabled configurations keep working without a new prompt.
+Apply settings and start collection, or opt in to automatic collection under
+**Settings > Startup**; subsequent starts and reconnects use saved settings
+without another approval.
+
+**Game-data sharing is one-way: game > gateway > remote receiver.**
+The remote receiver cannot send instructions to the game or trigger game
+actions through this connection. Acknowledgements, delivery errors/rate limits
+and WebSocket ping/pong are protocol responses, not game commands.
+Paired local MFD displays use a separate interface and can trigger
+game-supported actions.
 
 Bring your own server implementing [the protocol and ACK contract](docs/PROTOCOL.md).
 An example is [Verse Data Server](https://github.com/zolij/verse-data-server).

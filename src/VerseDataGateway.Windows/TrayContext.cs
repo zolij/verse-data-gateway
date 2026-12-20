@@ -159,6 +159,7 @@ internal sealed class TrayContext : ApplicationContext
         }
         if (smokeTest)
         {
+            SettingsForm.VerifyRemoteUploadSmokeTest();
             using var settings = new SettingsForm(options, key);
             settings.Show();
             settings.Refresh();
@@ -385,7 +386,9 @@ internal sealed class TrayContext : ApplicationContext
                 updateStatus = "Version " + version + " was skipped";
                 return;
             }
-            var previewWarning = options.IncludePreviewUpdates ? "\n\nPreview releases may be unsigned and are not stable." : "";
+            var previewWarning = version.Contains("-preview.", StringComparison.Ordinal)
+                ? "\n\nThis is an unsigned preview, not a stable release. Windows may warn or block installation and execution."
+                : "";
             using var offer = new UpdateOfferDialog(version, previewWarning);
             var decision = offer.ShowDialog(statusWindow.Visible ? statusWindow : null);
             if (decision == DialogResult.No)

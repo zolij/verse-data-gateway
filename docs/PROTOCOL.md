@@ -4,6 +4,59 @@ The receiver is **not included**. Any implementation can accept this protocol,
 directly or through a WebSocket-capable reverse proxy. Cloudflare is optional.
 The [JSON Schema](telemetry.schema.json) is the normative message shape.
 
+## Data sharing and approval
+
+**Send only to a receiver whose operator you trust.** Depending on the checked
+fields and game availability, telemetry can disclose player/vehicle names,
+locations, contract details, shard/game identifiers, vehicle state, actor
+vitals and events. The receiver operator controls retention, access and further
+use, including sharing received data. WSS protects traffic in transit, but the
+receiver and any TLS-terminating proxy can read it. Previously sent data cannot
+be recalled by the gateway.
+
+In **Settings > Remote fields**, select individual leaf fields. Checking a group
+selects every field in it; **Select all** can include private values, and
+**Clear all** clears the remote selection only. This allowlist is independent
+of **MFD fields**, starts empty and does not automatically include new protocol
+fields. Only selected known paths are read into remote snapshots/statistics;
+selected repeated leaves are arrays, not whole objects or implicitly selected
+names. Selecting `events.events.type` enables the event list.
+
+Each batch includes the following disclosure:
+
+- **Selected game data:** latest snapshots with receive timestamps and
+  last-known markers; applicable numeric window statistics (count, minimum,
+  maximum, mean, last value and invalid count); selected event types with
+  local sequence numbers and receive timestamps.
+- **Technical batch metadata, not selectable:** type, application/schema
+  versions, generated session/stream/batch IDs, batch sequence, UTC window
+  times, received-frame counts and batch/event loss counters. Frame counts
+  include frames without selected values, but not their unselected values.
+- **Connection data:** the configured API key in the receiver's Bearer
+  authentication header, plus normal network metadata such as the source IP
+  address visible to the receiver and hosting/network providers. The local
+  game passphrase is never forwarded to the remote receiver.
+
+**Apply settings** requires explicit approval when enabling remote upload,
+including an off/on toggle in the same settings session, changing its enabled
+receiver's full URL, or adding remote fields. The dialog shows the final
+receiver, a scrollable full list of selected field paths and data/trust notices.
+The acknowledgement is initially unchecked; choose **Approve remote upload**
+to proceed. Cancel or closing the dialog does not apply settings or stop an
+existing collection. Removing fields, disabling upload and unrelated changes
+do not require new approval. Incomplete settings may be saved, but collection
+cannot upload until the receiver, API key and at least one field are configured.
+Completing the receiver or expanding the field selection requests approval.
+Existing enabled configurations remain enabled when unchanged; collection
+starts, automatic startup and reconnects do not ask again.
+
+**Game-data sharing is one-way: game > gateway > remote receiver.** The remote
+receiver cannot send instructions to the game or trigger game actions through
+this connection. Receiver acknowledgements, errors/rate limits and WebSocket
+ping/pong are delivery-protocol responses, not a game-control channel.
+Unexpected message types are rejected. Paired local MFD displays have a
+separate interface that can trigger game-supported actions.
+
 ## Connection and authentication
 
 The user configures a full `wss://` URL, for example
@@ -159,7 +212,9 @@ clears the remote queue and disables remote ingestion while the MFD continues.
 The client uses WebSocket ping/pong (20-second interval, 10-second pong timeout).
 This is transport liveness, not an empty telemetry batch or a remote-command
 channel. The server must answer control frames. No game-control messages exist.
-All telemetry fields start disabled; initial upload requires explicit Start.
+All telemetry fields start disabled; automatic collection is opt-in.
+Remote-sharing approval is requested when applying the changes described above,
+not on subsequent collection starts.
 
 ## Local MFD protocol
 
