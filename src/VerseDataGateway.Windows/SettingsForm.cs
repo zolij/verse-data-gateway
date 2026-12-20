@@ -116,7 +116,7 @@ internal sealed class SettingsForm : Form
         {
             try
             {
-                var next = new GatewayOptions
+                var next = options with
                 {
                     GamePort = (int)port.Value, IntervalSeconds = (int)interval.Value,
                     Endpoint = endpoint.Text.Trim(), AutomaticUpdateChecks = automaticUpdates.Checked,

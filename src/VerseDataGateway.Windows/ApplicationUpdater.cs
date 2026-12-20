@@ -20,6 +20,14 @@ public sealed class ApplicationUpdater(UpdateManager manager)
             MaximumDeltasBeforeFallback = -1
         }));
 
+    public static bool ShouldOffer(string version, string skippedVersion, bool interactive)
+    {
+        if (interactive || skippedVersion.Length == 0) return true;
+        if (!SemanticVersion.TryParse(skippedVersion, out var skipped))
+            throw new InvalidDataException("The skipped update version in settings is invalid.");
+        return SemanticVersion.Parse(version) > skipped;
+    }
+
     public async Task<string?> CheckAsync()
     {
         if (!IsInstalled)

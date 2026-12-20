@@ -2,11 +2,39 @@ using VerseDataGateway.Windows;
 using Velopack;
 using Velopack.Locators;
 using Velopack.Sources;
+using System.Text.Json;
+using VerseDataGateway.Core;
 
 namespace VerseDataGateway.Tests;
 
 public sealed class UpdateTests
 {
+    [Theory]
+    [InlineData("2.0.0", "2.0.0", false, false)]
+    [InlineData("1.9.0", "2.0.0", false, false)]
+    [InlineData("2.0.1", "2.0.0", false, true)]
+    [InlineData("2.0.0", "2.0.0", true, true)]
+    [InlineData("2.0.0-preview.2", "2.0.0-preview.1", false, true)]
+    [InlineData("2.0.0", "2.0.0-preview.2", false, true)]
+    [InlineData("2.0.0-preview.2", "2.0.0", false, false)]
+    [InlineData("2.0.0", "", false, true)]
+    public void AutomaticOffersRespectSkippedVersion(string version, string skipped, bool manual, bool expected) =>
+        Assert.Equal(expected, ApplicationUpdater.ShouldOffer(version, skipped, manual));
+
+    [Fact]
+    public void InvalidSkippedVersionIsReported() =>
+        Assert.Throws<InvalidDataException>(() => ApplicationUpdater.ShouldOffer("2.0.0", "invalid", false));
+
+    [Fact]
+    public void SkippedVersionSurvivesSettingsRoundTrip()
+    {
+        var saved = new GatewayOptions { SkippedUpdateVersion = "2.0.0-preview.1" };
+        var restored = JsonSerializer.Deserialize<GatewayOptions>(
+            JsonSerializer.Serialize(saved, WireJson.Options), WireJson.Options)!;
+        Assert.False(ApplicationUpdater.ShouldOffer("2.0.0-preview.1", restored.SkippedUpdateVersion, false));
+        Assert.True(ApplicationUpdater.ShouldOffer("2.0.0-preview.2", restored.SkippedUpdateVersion, false));
+    }
+
     [Fact]
     public async Task CheckDoesNotDownloadOrInstallWithoutApproval()
     {

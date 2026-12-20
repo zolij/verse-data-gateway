@@ -10,7 +10,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ContextMenuStrip menu;
     private readonly SettingsStore store;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
-    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 60000 };
+    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer usageTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource usageCancellation = new();
@@ -136,6 +136,7 @@ internal sealed class TrayContext : ApplicationContext
         timer.Start();
         updateTimer.Tick += async (_, _) =>
         {
+            if (busy || updateBusy) return;
             updateTimer.Interval = 24 * 60 * 60 * 1000;
             if (options.AutomaticUpdateChecks) await CheckUpdates(false);
         };
@@ -346,14 +347,31 @@ internal sealed class TrayContext : ApplicationContext
                 return;
             }
             updateStatus = "Version " + version + " is available";
-            if (!interactive)
+            if (!ApplicationUpdater.ShouldOffer(version, options.SkippedUpdateVersion, interactive))
             {
-                icon.ShowBalloonTip(8000, ProductName, updateStatus + ". Use Check for updates to download.", ToolTipIcon.Info);
+                updateStatus = "Version " + version + " was skipped";
                 return;
             }
             var previewWarning = options.IncludePreviewUpdates ? "\n\nPreview releases may be unsigned and are not stable." : "";
-            if (MessageBox.Show("Download version " + version + " from GitHub?" + previewWarning,
-                    ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            using var offer = new UpdateOfferDialog(version, previewWarning);
+            var decision = offer.ShowDialog(statusWindow.Visible ? statusWindow : null);
+            if (decision == DialogResult.No)
+            {
+                var updated = options with { SkippedUpdateVersion = version };
+                try { store.Save(updated, key, gamePassphrase); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    System.Security.Cryptography.CryptographicException)
+                {
+                    updateStatus = "Could not save the skipped version";
+                    MessageBox.Show(updateStatus + ".\n\n" + ex.Message, ProductName,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                options = updated;
+                updateStatus = "Version " + version + " was skipped";
+                return;
+            }
+            if (decision != DialogResult.Yes)
                 return;
             IProgress<int> progress = new Progress<int>(value =>
             {
