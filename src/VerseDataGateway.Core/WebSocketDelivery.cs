@@ -36,6 +36,8 @@ public sealed class WebSocketDelivery(Uri endpoint, string apiKey, BatchQueue qu
                 MaxResponseHeadersLength = 32
             };
             using var invoker = new HttpMessageInvoker(handler);
+            using var receiveStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task<ServerMessage>? receive = null;
             var wait = TimeSpan.FromSeconds(retry + Random.Shared.NextDouble());
             try
             {
@@ -46,33 +48,37 @@ public sealed class WebSocketDelivery(Uri endpoint, string apiKey, BatchQueue qu
                     await socket.ConnectAsync(endpoint, invoker, connect.Token);
                 }
                 status("Receiver connected");
-                await Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(50, 500)), clock, cancellationToken);
+                receive = ReceiveMessage(socket, receiveStop.Token);
+                await WaitForMessageOrDelay(receive, TimeSpan.FromMilliseconds(Random.Shared.Next(50, 500)), cancellationToken);
                 while (socket.State == WebSocketState.Open)
                 {
                     var batch = queue.Reserve();
                     if (batch is null)
                     {
-                        await Task.Delay(TimeSpan.FromMilliseconds(200), clock, cancellationToken);
+                        await WaitForMessageOrDelay(receive, TimeSpan.FromMilliseconds(200), cancellationToken);
                         continue;
                     }
                     if (lastSent is { } previous)
                     {
                         var pace = interval - clock.GetElapsedTime(previous);
-                        if (pace > TimeSpan.Zero) await DelayAtLeast(pace, cancellationToken);
+                        if (pace > TimeSpan.Zero)
+                            await WaitForMessageOrDelay(receive, pace, cancellationToken);
                     }
                     var sentAt = clock.GetTimestamp();
                     lastSent = sentAt;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     timeout.CancelAfter(TimeSpan.FromSeconds(30));
                     await socket.SendAsync(batch.Payload.AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
-                    await ReceiveAcknowledgement(socket, batch.Id, timeout.Token);
+                    var message = await receive.WaitAsync(timeout.Token);
+                    ValidateAcknowledgement(message, batch.Id);
+                    receive = ReceiveMessage(socket, receiveStop.Token);
                     queue.Acknowledge(batch.Id);
                     acknowledged();
                     retry = 1;
                     status("Receiver connected; batch acknowledged");
                     var remaining = interval - clock.GetElapsedTime(sentAt);
                     if (remaining > TimeSpan.Zero)
-                        await DelayAtLeast(remaining, cancellationToken);
+                        await WaitForMessageOrDelay(receive, remaining, cancellationToken);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
@@ -99,10 +105,31 @@ public sealed class WebSocketDelivery(Uri endpoint, string apiKey, BatchQueue qu
             {
                 status("Receiver connect/send/ACK timeout; reconnecting");
             }
-            socket.Abort();
+            finally
+            {
+                receiveStop.Cancel();
+                socket.Abort();
+                if (receive is not null)
+                {
+                    try { await receive; }
+                    catch (OperationCanceledException) when (receiveStop.IsCancellationRequested) { }
+                    catch (WebSocketException) when (socket.State == WebSocketState.Aborted) { }
+                }
+            }
             await DelayAtLeast(wait, cancellationToken);
             retry = Math.Min(retry * 2, 60);
         }
+    }
+
+    private async Task WaitForMessageOrDelay(Task<ServerMessage> receive, TimeSpan delay, CancellationToken token)
+    {
+        var wait = DelayAtLeast(delay, token);
+        if (await Task.WhenAny(receive, wait) == receive)
+        {
+            await receive;
+            throw new ReceiverRejectedException("Receiver sent a message without an in-flight batch.");
+        }
+        await wait;
     }
 
     private async Task DelayAtLeast(TimeSpan delay, CancellationToken token)
@@ -123,7 +150,7 @@ public sealed class WebSocketDelivery(Uri endpoint, string apiKey, BatchQueue qu
         return fallback;
     }
 
-    private static async Task ReceiveAcknowledgement(ClientWebSocket socket, Guid expected, CancellationToken token)
+    private static async Task<ServerMessage> ReceiveMessage(ClientWebSocket socket, CancellationToken token)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[4096];
@@ -152,6 +179,11 @@ public sealed class WebSocketDelivery(Uri endpoint, string apiKey, BatchQueue qu
         {
             throw new ReceiverRejectedException("Receiver sent an invalid acknowledgement schema.");
         }
+        return message;
+    }
+
+    private static void ValidateAcknowledgement(ServerMessage message, Guid expected)
+    {
         if (message.SchemaVersion != 1)
             throw new ReceiverRejectedException("Receiver protocol version is unsupported.");
         if (message.Type == "telemetry.error")

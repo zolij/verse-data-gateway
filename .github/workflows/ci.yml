@@ -25,6 +25,11 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore tests/VerseDataGateway.Tests --locked-mode
       - run: dotnet test tests/VerseDataGateway.Tests --no-restore --configuration Release
+      - name: Test signing and release guards
+        shell: pwsh
+        run: |
+          ./tests/VerseDataGateway.Tests/SigningTests.ps1
+          ./tests/VerseDataGateway.Tests/ReleaseTests.ps1
       - uses: actions/setup-node@v7
         with:
           node-version: '22'

@@ -143,7 +143,7 @@ const MfdWorkspace = (() => {
     return null;
   }
   let getToken, repaint;
-  let catalog = [], actions = [], actionLibrary = [], actionError = "", libraryError = "", summaries = [], saved = null, draft = null, pageId = null;
+  let catalog = [], actions = [], actionLibrary = [], actionError = "", libraryError = "", fieldCatalogError = "", eventCatalogError = "", summaries = [], saved = null, draft = null, pageId = null;
   let actionFeedback = new Map(), actionPending = new Set(), selectedStarter = "flight";
   let cards = new Map(), groups = new Map(), busy = false, polling = false, etag = null, epoch = 0, viewVersion = 0;
   let tileId = null, tileParent = null, selectedGroup = null, preference = null;
@@ -488,9 +488,13 @@ const MfdWorkspace = (() => {
     $("trigger-options").replaceChildren();
     if (!draft) return;
     if (!triggerEvents.length) {
-      $("trigger-options").append(node("p", "library-note", "Event catalogue unavailable. Reconnect before configuring triggers."));
+      $("trigger-options").append(node("p", "library-note", eventCatalogError
+        ? "Event catalog unavailable: " + eventCatalogError
+        : "Event catalogue unavailable. Reconnect before configuring triggers."));
       return;
     }
+    if (eventCatalogError)
+      $("trigger-options").append(node("p", "library-note", "Event catalog refresh failed: " + eventCatalogError));
     for (const type of triggerEvents) {
       const owner = draft.pages.find(item => item.trigger_events?.includes(type));
       const option = node("label", "trigger-option");
@@ -718,6 +722,58 @@ const MfdWorkspace = (() => {
     }
     controls();
   }
+  function reportCatalogErrors() {
+    const errors = [
+      fieldCatalogError && "Field catalog unavailable: " + fieldCatalogError,
+      eventCatalogError && "Event catalog unavailable: " + eventCatalogError
+    ].filter(Boolean);
+    if (errors.length) notice(errors.join(" / "), true);
+    else if (/^(Field|Event) catalog unavailable:/.test($("workspace-message").textContent)) notice("");
+  }
+  async function refreshCatalogs() {
+    const requestEpoch = epoch;
+    const previousFieldError = fieldCatalogError;
+    const previousEventError = eventCatalogError;
+    let changed = false;
+    const [fields, events] = await Promise.allSettled([api("fields"), api("events")]);
+    if (requestEpoch !== epoch) return null;
+    const errorMessage = reason => reason instanceof Error ? reason.message : String(reason);
+    if (fields.status === "fulfilled" && Array.isArray(fields.value.data)) {
+      const next = fields.value.data;
+      if (JSON.stringify(next) !== JSON.stringify(catalog)) {
+        catalog = next;
+        changed = true;
+      }
+      fieldCatalogError = "";
+    } else {
+      fieldCatalogError = fields.status === "rejected"
+        ? errorMessage(fields.reason)
+        : "Invalid field catalog.";
+    }
+    if (events.status === "fulfilled" && Array.isArray(events.value.data)) {
+      const next = events.value.data;
+      if (JSON.stringify(next) !== JSON.stringify(triggerEvents)) {
+        triggerEvents = next;
+        changed = true;
+      }
+      eventCatalogError = "";
+    } else {
+      eventCatalogError = events.status === "rejected"
+        ? errorMessage(events.reason)
+        : "Invalid event catalog.";
+    }
+    const errorsChanged = fieldCatalogError !== previousFieldError || eventCatalogError !== previousEventError;
+    if (changed || errorsChanged) {
+      renderLibrary();
+      renderTriggers();
+    }
+    if (changed) {
+      renderStarter();
+      repaint?.();
+    }
+    reportCatalogErrors();
+    return { fieldError: fieldCatalogError, eventError: eventCatalogError };
+  }
   async function selectProfile(id, version = viewVersion) {
     const next = id ? (await api("profiles/" + id)).data : null;
     if (version !== viewVersion) return;
@@ -731,14 +787,20 @@ const MfdWorkspace = (() => {
   }
   async function start() {
     await run(async () => {
-      const [fields, events] = await Promise.all([api("fields"), api("events")]);
-      catalog = fields.data;
-      triggerEvents = events.data;
+      if (!await refreshCatalogs()) return;
       await refreshActions();
       await refresh(true);
       renderLibrary();
       render();
+      reportCatalogErrors();
     });
+  }
+  async function reconnected() {
+    if (!getToken() || busy || polling) return;
+    polling = true;
+    try { await refreshCatalogs(); }
+    catch (error) { notice(error.message, true); }
+    finally { polling = false; }
   }
   function reset() {
     epoch++;
@@ -748,6 +810,7 @@ const MfdWorkspace = (() => {
     selectedGroup = tileParent = null;
     summaries = catalog = actions = actionLibrary = [];
     actionError = libraryError = "";
+    fieldCatalogError = eventCatalogError = "";
     actionFeedback.clear();
     actionPending.clear();
     triggerEvents = [];
@@ -936,6 +999,8 @@ const MfdWorkspace = (() => {
     }
     if (!matches) $("preset-results").append(node("p", "library-note", "No matching templates."));
     $("field-results").replaceChildren();
+    if (fieldCatalogError)
+      $("field-results").append(node("p", "library-note", "Field catalog unavailable: " + fieldCatalogError));
     let group = null, section = null;
     for (const field of [...catalog].sort((a, b) => a.path.localeCompare(b.path))) {
       if (query && !(field.path + " " + label(field.path)).toLowerCase().includes(query)) continue;
@@ -1129,6 +1194,8 @@ const MfdWorkspace = (() => {
   }
 
   async function save(asCopy = false) {
+    if (eventCatalogError && draft.pages.some(item => item.trigger_events?.length))
+      throw new Error("Event catalog unavailable: retry before saving page triggers.");
     validate(draft);
     const pageIndex = draft.pages.findIndex(item => item.id === pageId);
     const creating = asCopy || !saved;
@@ -1170,10 +1237,12 @@ const MfdWorkspace = (() => {
     $("new-profile").addEventListener("click", () => {
       if (busy || draft || summaries.length >= limits.profiles) return;
       return run(async () => {
-        catalog = (await api("fields")).data;
+        const errors = await refreshCatalogs();
+        if (!errors) return;
+        if (errors.fieldError) throw new Error(errors.fieldError);
         selectedStarter = "flight";
         renderStarter();
-        notice("");
+        notice(errors.eventError ? "Event catalog unavailable: " + errors.eventError : "");
         $("starter-dialog").showModal();
       });
     });
@@ -1199,10 +1268,14 @@ const MfdWorkspace = (() => {
       render(); renderLibrary(); notice("Your layout is a draft. Save it to share it with your displays.");
     }).then(() => { if (draft) $("profile-name").focus(); }));
     $("edit-profile").addEventListener("click", () => run(async () => {
-      catalog = (await api("fields")).data;
+      const errors = await refreshCatalogs();
+      if (!errors) return;
+      if (errors.fieldError) throw new Error(errors.fieldError);
       saved = (await api("profiles/" + saved.id)).data;
       draft = clone(saved);
-      renderLibrary(); render(); notice("Editing a local draft. Other displays keep the saved layout.");
+      renderLibrary(); render();
+      notice(errors.eventError ? "Editing a local draft. Event catalog unavailable: " + errors.eventError :
+        "Editing a local draft. Other displays keep the saved layout.");
     }));
     $("save-profile").addEventListener("click", () => run(() => save()));
     $("save-copy").addEventListener("click", () => run(() => save(true)));
@@ -1321,11 +1394,14 @@ const MfdWorkspace = (() => {
     setInterval(async () => {
       if (!getToken() || busy || polling) return;
       polling = true;
-      try { await refresh(); await refreshActions(); }
+      try {
+        if (!await refreshCatalogs()) return;
+        await refresh(); await refreshActions();
+      }
       catch (error) { notice(error.message, true); }
       finally { polling = false; }
     }, 5000);
     render();
   }
-  return { init, start, reset, canLeave, paint, receive, resetEvents };
+  return { init, start, reset, canLeave, paint, receive, resetEvents, reconnected };
 })();

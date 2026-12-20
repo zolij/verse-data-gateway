@@ -103,6 +103,73 @@ public sealed class DeliveryTests
         }
     }
 
+    [Fact]
+    public async Task KeepsConnectionAliveWhenNoBatchIsAwaitingAcknowledgement()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        var connections = 0;
+        var acknowledgedBatches = 0;
+        var firstAcknowledged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondAcknowledged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        await using var app = builder.Build();
+        app.UseWebSockets();
+        app.Map("/", async context =>
+        {
+            Interlocked.Increment(ref connections);
+            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                while (!timeout.IsCancellationRequested)
+                {
+                    var body = await Read(socket, timeout.Token);
+                    if (body.Length == 0) break;
+                    using var document = JsonDocument.Parse(body);
+                    var id = document.RootElement.GetProperty("batch_id").GetGuid();
+                    var acknowledgement = Encoding.UTF8.GetBytes(
+                        $$"""{"type":"telemetry.ack","schema_version":1,"batch_id":"{{id}}"}""");
+                    await socket.SendAsync(acknowledgement, WebSocketMessageType.Text, true, timeout.Token);
+                }
+            }
+            catch (WebSocketException) { }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        });
+        await app.StartAsync(timeout.Token);
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        var queue = new BatchQueue();
+        EnqueueBatch(queue);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var task = new WebSocketDelivery(new Uri(address.Replace("http:", "ws:")), "synthetic", queue,
+            TimeSpan.FromMilliseconds(20), _ => { }, () =>
+            {
+                if (Interlocked.Increment(ref acknowledgedBatches) == 1) firstAcknowledged.TrySetResult();
+                else secondAcknowledged.TrySetResult();
+            }).RunAsync(stop.Token);
+        try
+        {
+            await firstAcknowledged.Task.WaitAsync(timeout.Token);
+            await Task.Delay(TimeSpan.FromSeconds(35), timeout.Token);
+            EnqueueBatch(queue);
+            await secondAcknowledged.Task.WaitAsync(timeout.Token);
+            Assert.Equal(1, Volatile.Read(ref connections));
+            Assert.Equal(0, queue.Count);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await Stop(task, stop.Token);
+            await app.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static void EnqueueBatch(BatchQueue queue)
+    {
+        var id = Guid.NewGuid();
+        queue.Enqueue(new PendingBatch(id, Encoding.UTF8.GetBytes($$"""{"batch_id":"{{id}}"}""")));
+    }
+
     [Theory]
     [InlineData("foreign")]
     [InlineData("invalid")]
