@@ -216,13 +216,30 @@ public sealed partial class MfdServer : IAsyncDisposable
         var relative = context.Request.RouteValues["path"]?.ToString() ?? "";
         var full = Path.GetFullPath(Path.Combine(assetRoot, "assets", relative.Replace('/', Path.DirectorySeparatorChar)));
         var root = Path.GetFullPath(Path.Combine(assetRoot, "assets"));
-        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(full))
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            !File.Exists(full) || ContainsReparsePoint(root, full))
         {
             context.Response.StatusCode = 404;
             return;
         }
         context.Response.ContentType = GetMime(full);
         await context.Response.SendFileAsync(full);
+    }
+
+    private static bool ContainsReparsePoint(string root, string full)
+    {
+        var current = root;
+        if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            return true;
+
+        foreach (var segment in Path.GetRelativePath(root, full).Split(Path.DirectorySeparatorChar))
+        {
+            current = Path.Combine(current, segment);
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                return true;
+        }
+
+        return false;
     }
 
     private async Task PairRequestAsync(HttpContext context)

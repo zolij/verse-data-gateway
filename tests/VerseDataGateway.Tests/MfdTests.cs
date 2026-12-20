@@ -1152,10 +1152,18 @@ public sealed class MfdTests
             using var video = await client.GetAsync($"http://127.0.0.1:{port}/assets/keep-awake.mp4", timeout.Token);
             Assert.Equal("video/mp4", video.Content.Headers.ContentType?.MediaType);
             Assert.Equal("synthetic video", await video.Content.ReadAsStringAsync(timeout.Token));
+
+            var outside = Path.Combine(root, "outside.txt");
+            await File.WriteAllTextAsync(outside, "private data");
+            File.CreateSymbolicLink(Path.Combine(assets, "outside.txt"), outside);
+            using var linked = await client.GetAsync($"http://127.0.0.1:{port}/assets/outside.txt", timeout.Token);
+            Assert.Equal(HttpStatusCode.NotFound, linked.StatusCode);
         }
         finally
         {
             File.Delete(Path.Combine(root, "index.html"));
+            File.Delete(Path.Combine(assets, "outside.txt"));
+            File.Delete(Path.Combine(root, "outside.txt"));
             File.Delete(Path.Combine(assets, "app-icon.png"));
             File.Delete(Path.Combine(assets, "keep-awake.mp4"));
             Directory.Delete(assets);
