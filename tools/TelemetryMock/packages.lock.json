@@ -15,8 +15,8 @@
       },
       "Google.Protobuf": {
         "type": "Transitive",
-        "resolved": "3.37.0",
-        "contentHash": "qyfUWUvKx/W+0PKypLFdM664RTkI8fCQPh3+35UsNTCVMstyhBJMmARhH1SsDLiE0tkovexp10QX6wYIPHarSA=="
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
       },
       "Grpc.AspNetCore.Server": {
         "type": "Transitive",
@@ -72,7 +72,7 @@
       "versedatagateway.core": {
         "type": "Project",
         "dependencies": {
-          "Google.Protobuf": "[3.37.0, )",
+          "Google.Protobuf": "[3.37.1, )",
           "Grpc.Net.Client": "[2.85.0, )"
         }
       }
