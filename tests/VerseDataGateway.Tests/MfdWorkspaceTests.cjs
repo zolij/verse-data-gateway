@@ -77,7 +77,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     }
     return elements.get(id);
   };
-  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = failInitialFields, failedEvents = failInitialEvents, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, profileReads = 0;
+  let remote = startEmpty ? null : profile(1), poll, failedProfile = false, failedFields = failInitialFields, failedEvents = failInitialEvents, blockedProfile = null, blockedBody = null, blockedAction = null, blockedSave = null, blockedEvents = null, profileReads = 0;
   let eventCatalog = [enter];
   const actionRequests = [];
   const savedBodies = [];
@@ -167,7 +167,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     } },
     window: { addEventListener() {}, confirm: () => true },
     localStorage: { getItem: () => preference ? JSON.stringify(preference) : null, setItem() {} },
-    MfdFocus: { update() {} }, AbortSignal, TextEncoder, Blob, crypto: webcrypto,
+    MfdFocus: { update() {} }, AbortSignal, TextEncoder, Blob, crypto: webcrypto, CSS: { escape: value => value },
     URL: { createObjectURL: blob => { exports.push(blob); return "blob:test"; }, revokeObjectURL() {} },
     Option: function (text, value) { return Object.assign(element(), { textContent: text, value }); },
     setInterval: callback => { poll = callback; }, setTimeout() {},
@@ -178,6 +178,12 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       }
       if (url.endsWith("/events")) {
         if (failedEvents) { failedEvents = false; return response(503, { message: "Event catalog unavailable" }); }
+        if (blockedEvents) {
+          const blocked = blockedEvents;
+          blockedEvents = null;
+          blocked.started();
+          await blocked.wait;
+        }
         return response(200, eventCatalog);
       }
       if (url.endsWith("/actions")) return gameUnavailable
@@ -273,6 +279,13 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
       const waiting = new Promise(resolve => { started = resolve; });
       const wait = new Promise(resolve => { release = resolve; });
       blockedProfile = { started, wait };
+      return { waiting, release };
+    },
+    blockNextEvents: () => {
+      let started, release;
+      const waiting = new Promise(resolve => { started = resolve; });
+      const wait = new Promise(resolve => { release = resolve; });
+      blockedEvents = { started, wait };
       return { waiting, release };
     },
     blockNextProfileBody: () => {
@@ -1086,6 +1099,63 @@ test("catalogue failures are retried and reconnect refresh preserves an unsaved 
   assert.equal(view.element("trigger-options").children.length, 1);
   assert.equal(view.element("profile-name").value, "My unsaved draft");
   assert.equal(view.savedBodies.length, 0);
+});
+
+test("catalogue refresh ignores requests completed for a reset session", async () => {
+  const previousField = "actor.vitals.health.current";
+  const view = await fixture({
+    preference: null, startEmpty: true,
+    extraFields: [{ path: previousField, repeated: false, numeric: true }]
+  });
+  view.setFields([{ path: "vehicle.state.flight.instruments.speed", repeated: false, numeric: true }]);
+  const blocked = view.blockNextEvents();
+  const refreshing = view.reconnect();
+  await blocked.waiting;
+  view.workspace.reset();
+  blocked.release();
+  await refreshing;
+
+  assert.equal(view.element("field-results").children[0].children[1].children[1].textContent, previousField);
+  assert.doesNotMatch(view.element("workspace-message").textContent, /session changed/i);
+});
+
+test("catalogue error transitions render and local draft exports remain available", async () => {
+  const view = await fixture({ preference: null, startEmpty: true });
+  await view.element("new-profile").click();
+  view.element("starter-empty").click();
+  await view.element("create-starter").click();
+  const trigger = view.element("trigger-options").children[0].children[0];
+  trigger.checked = true;
+  trigger.listeners.get("change")();
+
+  view.failNextFields();
+  view.failNextEvents();
+  await view.reconnect();
+  assert.equal(view.element("field-results").children[0].textContent, "Field catalog unavailable: Field catalog unavailable");
+  assert.equal(view.element("trigger-options").children[0].className, "library-note");
+
+  await view.element("export-draft").click();
+  const exported = JSON.parse(await view.exports[0].text());
+  assert.deepEqual(exported.pages[0].trigger_events, [enter]);
+  await view.element("save-profile").click();
+  assert.match(view.element("editor-error").textContent, /Event catalog unavailable/);
+  assert.equal(view.savedBodies.length, 0);
+
+  await view.reconnect();
+  assert.equal(view.element("field-results").children[0].className, "library-note");
+  assert.equal(view.element("trigger-options").children[0].className, "trigger-option");
+  assert.equal(view.element("workspace-message").textContent, "");
+});
+
+test("catalogue refresh preserves existing editor cards", async () => {
+  const view = await fixture({ withAction: true, combined: true });
+  await view.element("edit-profile").click();
+  const originalCard = view.element("custom-cards").children[0];
+  assert.ok(originalCard);
+
+  view.setFields([{ path: "actor.vitals.health.current", repeated: false, numeric: true }]);
+  await view.reconnect();
+  assert.strictEqual(view.element("custom-cards").children[0], originalCard);
 });
 
 test("draft save errors remain visible in the editor", async () => {

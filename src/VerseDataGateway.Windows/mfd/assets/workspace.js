@@ -731,8 +731,12 @@ const MfdWorkspace = (() => {
     else if (/^(Field|Event) catalog unavailable:/.test($("workspace-message").textContent)) notice("");
   }
   async function refreshCatalogs() {
+    const requestEpoch = epoch;
+    const previousFieldError = fieldCatalogError;
+    const previousEventError = eventCatalogError;
     let changed = false;
     const [fields, events] = await Promise.allSettled([api("fields"), api("events")]);
+    if (requestEpoch !== epoch) return null;
     const errorMessage = reason => reason instanceof Error ? reason.message : String(reason);
     if (fields.status === "fulfilled" && Array.isArray(fields.value.data)) {
       const next = fields.value.data;
@@ -758,9 +762,14 @@ const MfdWorkspace = (() => {
         ? errorMessage(events.reason)
         : "Invalid event catalog.";
     }
-    if (changed) {
+    const errorsChanged = fieldCatalogError !== previousFieldError || eventCatalogError !== previousEventError;
+    if (changed || errorsChanged) {
       renderLibrary();
-      render();
+      renderTriggers();
+    }
+    if (changed) {
+      renderStarter();
+      repaint?.();
     }
     reportCatalogErrors();
     return { fieldError: fieldCatalogError, eventError: eventCatalogError };
@@ -778,7 +787,7 @@ const MfdWorkspace = (() => {
   }
   async function start() {
     await run(async () => {
-      await refreshCatalogs();
+      if (!await refreshCatalogs()) return;
       await refreshActions();
       await refresh(true);
       renderLibrary();
@@ -1180,13 +1189,13 @@ const MfdWorkspace = (() => {
       identity(item.id);
       for (const tile of item.tiles) validateTile(tile);
     }
-    if (eventCatalogError && value.pages.some(item => item.trigger_events?.length))
-      throw new Error("Event catalog unavailable; retry before saving or exporting page triggers.");
     MfdPageTriggers.validate(value.pages, triggerEvents);
     if (new TextEncoder().encode(JSON.stringify(value)).length > limits.bytes) throw new Error("Profiles must not exceed 512 KiB.");
   }
 
   async function save(asCopy = false) {
+    if (eventCatalogError && draft.pages.some(item => item.trigger_events?.length))
+      throw new Error("Event catalog unavailable: retry before saving page triggers.");
     validate(draft);
     const pageIndex = draft.pages.findIndex(item => item.id === pageId);
     const creating = asCopy || !saved;
@@ -1229,6 +1238,7 @@ const MfdWorkspace = (() => {
       if (busy || draft || summaries.length >= limits.profiles) return;
       return run(async () => {
         const errors = await refreshCatalogs();
+        if (!errors) return;
         if (errors.fieldError) throw new Error(errors.fieldError);
         selectedStarter = "flight";
         renderStarter();
@@ -1259,6 +1269,7 @@ const MfdWorkspace = (() => {
     }).then(() => { if (draft) $("profile-name").focus(); }));
     $("edit-profile").addEventListener("click", () => run(async () => {
       const errors = await refreshCatalogs();
+      if (!errors) return;
       if (errors.fieldError) throw new Error(errors.fieldError);
       saved = (await api("profiles/" + saved.id)).data;
       draft = clone(saved);
@@ -1383,7 +1394,10 @@ const MfdWorkspace = (() => {
     setInterval(async () => {
       if (!getToken() || busy || polling) return;
       polling = true;
-      try { await refreshCatalogs(); await refresh(); await refreshActions(); }
+      try {
+        if (!await refreshCatalogs()) return;
+        await refresh(); await refreshActions();
+      }
       catch (error) { notice(error.message, true); }
       finally { polling = false; }
     }, 5000);
