@@ -74,10 +74,10 @@ try {
     $ignored = Join-Path $checkout ('artifacts/releases/test-' + [guid]::NewGuid().ToString('N'))
     $ignoreProbe = Join-Path $temporary 'mock-ignore-scope.ps1'
     [IO.File]::WriteAllText($ignoreProbe, 'param($Directory); git check-ignore --quiet -- $Directory')
-    & $ignoreProbe ($ignored + [IO.Path]::DirectorySeparatorChar)
-    if ($LASTEXITCODE -ne 0) { throw 'An ignored output directory was not recognized.' }
     & $ignoreProbe ($inside + [IO.Path]::DirectorySeparatorChar)
     if ($LASTEXITCODE -ne 1) { throw 'An unignored output directory was not recognized.' }
+    & $ignoreProbe ($ignored + [IO.Path]::DirectorySeparatorChar)
+    if ($LASTEXITCODE -ne 0) { throw 'An ignored output directory was not recognized.' }
     $output = Join-Path $temporary 'output'
     if ($IsWindows) {
         $gitState.Dirty = @(' M README.md')
