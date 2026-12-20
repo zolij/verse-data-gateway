@@ -1152,20 +1152,54 @@ public sealed class MfdTests
             using var video = await client.GetAsync($"http://127.0.0.1:{port}/assets/keep-awake.mp4", timeout.Token);
             Assert.Equal("video/mp4", video.Content.Headers.ContentType?.MediaType);
             Assert.Equal("synthetic video", await video.Content.ReadAsStringAsync(timeout.Token));
+        }
+        finally
+        {
+            File.Delete(Path.Combine(root, "index.html"));
+            File.Delete(Path.Combine(assets, "app-icon.png"));
+            File.Delete(Path.Combine(assets, "keep-awake.mp4"));
+            Directory.Delete(assets);
+            Directory.Delete(root);
+        }
+    }
 
-            var outside = Path.Combine(root, "outside.txt");
-            await File.WriteAllTextAsync(outside, "private data");
-            File.CreateSymbolicLink(Path.Combine(assets, "outside.txt"), outside);
+    [Fact]
+    public async Task AssetServerRejectsSymlinkToOutsideDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vdg-mfd-link-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var assets = Path.Combine(root, "assets");
+        Directory.CreateDirectory(assets);
+        var outside = Path.Combine(root, "outside.txt");
+        var link = Path.Combine(assets, "outside.txt");
+        await File.WriteAllTextAsync(outside, "private data");
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(link, outside);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            await using var server = new MfdServer(IPAddress.Loopback, port, new MfdSnapshotStore([]), root,
+                new MfdProfileStore(root), new MfdDeviceStore(root));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await server.StartAsync(timeout.Token);
+            using var client = new HttpClient();
             using var linked = await client.GetAsync($"http://127.0.0.1:{port}/assets/outside.txt", timeout.Token);
             Assert.Equal(HttpStatusCode.NotFound, linked.StatusCode);
         }
         finally
         {
-            File.Delete(Path.Combine(root, "index.html"));
-            File.Delete(Path.Combine(assets, "outside.txt"));
-            File.Delete(Path.Combine(root, "outside.txt"));
-            File.Delete(Path.Combine(assets, "app-icon.png"));
-            File.Delete(Path.Combine(assets, "keep-awake.mp4"));
+            File.Delete(link);
+            File.Delete(outside);
             Directory.Delete(assets);
             Directory.Delete(root);
         }
