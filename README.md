@@ -42,7 +42,7 @@ licensing and compatibility limits.
 - Native Windows x64 tray application, self-contained .NET 10 distribution.
 - Loopback-only gRPC telemetry and game-supported action RPCs.
 - Local MFD with approved devices and a separate, initially empty field allowlist.
-- Optional remote upload with its own initially empty field allowlist; no automatic game telemetry uploads.
+- Optional remote upload with its own initially empty field allowlist; automatic collection is opt-in.
 - Remote delivery uses five-second aggregation windows and WSS/JSON batch acknowledgements.
 - Provider-neutral receiver endpoint and bounded in-memory buffering; no raw gameplay logs or disk telemetry queue.
 - Remote API key protected with Windows DPAPI for the current user.
@@ -110,9 +110,12 @@ no separate gateway control switch. Use only a trusted network, configure
 Windows Firewall yourself, and do not forward the port on your router. For
 optional remote delivery, see [Receiver](#receiver).
 
-The app neither starts with Windows nor resumes collection automatically.
-Local MFD access is disabled until explicitly enabled; no network interface or
-fields are selected automatically. Each field tab offers **Select all** and
+Windows startup and automatic collection are off by default and can be enabled
+independently in **Settings > Startup**. Windows startup requires an installed
+copy; automatic collection also works in portable copies and after updates.
+If enabled, saved destinations may receive telemetry without another prompt.
+Local MFD access and remote upload are disabled on a fresh install; no network
+interface or fields are selected automatically. Each field tab offers **Select all** and
 **Clear all** for that destination only. Fields can include player names,
 locations, contract details and shard identifiers: review selections before
 enabling access. An empty selection can be saved,
@@ -307,9 +310,11 @@ duplicates, in a scrollable tile and reports how many older events were dropped.
 Restarting the game stream or pausing clears this history. The layout adapts to tablet and
 monitor widths.
 
-Installed copies check GitHub for updates automatically (configurable).
+Installed copies check GitHub at startup and every 24 hours (configurable).
 Downloading and installation each require confirmation; downloaded updates
-never auto-install on startup. Unsigned preview updates require an explicit
+never auto-install on startup. You can skip a version until a newer one is
+available; a manual check can still offer the skipped version.
+Unsigned preview updates require an explicit
 Settings opt-in. See [installation and update privacy](docs/INSTALLATION.md)
 and the [Code signing policy](docs/SIGNING.md).
 
@@ -330,9 +335,11 @@ operator setup.
 Remote upload is optional and independent of the MFD. In **Settings > Remote
 upload**, enable it and configure the WSS URL, API key and interval. Choose the
 fields to upload under **Remote fields**; this selection does not change the
-MFD fields. Apply settings and start collection explicitly.
+MFD fields. Apply settings and start collection, or opt in to automatic
+collection under **Settings > Startup**.
 
 Bring your own server implementing [the protocol and ACK contract](docs/PROTOCOL.md).
+An example is [Verse Data Server](https://github.com/zolij/verse-data-server).
 The app sends selected last-known snapshots, window statistics and buffered
 events every 5 seconds by default (configurable from 1 to 300 seconds).
 Remote receivers cannot trigger game actions or send arbitrary commands.
