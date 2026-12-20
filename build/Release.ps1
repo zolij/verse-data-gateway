@@ -31,6 +31,14 @@ try {
         -PublishDirectory $publish -OutputDirectory $installer
     & "$PSScriptRoot/Assert-Package.ps1" -Version $Version -Thumbprint $Thumbprint `
         -PublishDirectory $publish -OutputDirectory $installer
+    $currentCommit = git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $currentCommit -ne $commit) {
+        throw 'The source commit changed during the build; do not release these artifacts.'
+    }
+    $changes = @(git status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -ne 0 -or $changes.Count -gt 0) {
+        throw 'The source worktree changed during the build; do not release these artifacts.'
+    }
     Get-ChildItem -LiteralPath $installer -File | Sort-Object Name | ForEach-Object {
         "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
     } | Set-Content -LiteralPath (Join-Path $installer 'SHA256SUMS')

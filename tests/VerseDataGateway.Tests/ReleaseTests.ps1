@@ -65,8 +65,11 @@ try {
         }
         $dirty = @()
         New-Item -ItemType Directory -Path $output | Out-Null
+        $marker = Join-Path $output 'existing-artifact'
+        [IO.File]::WriteAllText($marker, 'keep')
         Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $output } `
             'Use a new output directory*'
+        if ([IO.File]::ReadAllText($marker) -cne 'keep') { throw 'A rejected release overwrote an existing artifact.' }
         @{ Version = @('1.2.3'); Commit = ('a' * 40); Thumbprint = ('A' * 40) } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'release.json')
         $before = $ghCalls
