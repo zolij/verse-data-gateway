@@ -40,6 +40,7 @@ function connect() {
   current.addEventListener("open", () => {
     MfdWorkspace.resetEvents();
     current.send(JSON.stringify({ type: "mfd.auth", schema_version: 1, session_token: token }));
+    MfdWorkspace.reconnected();
   });
   current.addEventListener("message", event => {
     try {
