@@ -17,6 +17,16 @@ try {
     if (Test-Path -LiteralPath $OutputDirectory) {
         throw 'Use a new output directory; release artifacts must not be overwritten.'
     }
+    $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+    $checkout = (Get-Location).ProviderPath
+    if ($outputPath.StartsWith($checkout + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        git check-ignore --quiet -- ($outputPath + [IO.Path]::DirectorySeparatorChar)
+        if ($LASTEXITCODE -eq 1) {
+            throw 'Release output inside the checkout must be Git-ignored. Use artifacts/releases or a directory outside the checkout.'
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'Could not validate whether the release output is Git-ignored.' }
+    }
+    $OutputDirectory = $outputPath
     Get-SigningArguments -Thumbprint $Thumbprint | Out-Null
     Get-SignTool | Out-Null
     dotnet restore tests/VerseDataGateway.Tests --locked-mode

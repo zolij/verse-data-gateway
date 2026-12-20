@@ -47,8 +47,14 @@ try {
 
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vdg-release-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporary | Out-Null
-$gitState = [pscustomobject]@{ Dirty = @(' M README.md') }
+$gitState = [pscustomobject]@{ Dirty = @(' M README.md'); IgnoreChecks = 0 }
+$gitExecutable = (Get-Command git -CommandType Application | Select-Object -First 1).Source
 Set-Item -Path Function:\git -Value {
+    if ($args[0] -eq 'check-ignore') {
+        $gitState.IgnoreChecks++
+        & $gitExecutable @args
+        return
+    }
     $global:LASTEXITCODE = 0
     if ($args[0] -eq 'status') { return $gitState.Dirty }
     if ($args[0] -eq 'rev-parse') { return ('a' * 40) }
@@ -63,6 +69,15 @@ try {
     }
     $gitState.Dirty = @()
     if (@(& $probe).Count -ne 0) { throw 'The nested git mock did not observe updated test state.' }
+    $checkout = (Resolve-Path -LiteralPath "$build/..").Path
+    $inside = Join-Path $checkout ('local-release-test-' + [guid]::NewGuid().ToString('N'))
+    $ignored = Join-Path $checkout ('artifacts/releases/test-' + [guid]::NewGuid().ToString('N'))
+    $ignoreProbe = Join-Path $temporary 'mock-ignore-scope.ps1'
+    [IO.File]::WriteAllText($ignoreProbe, 'param($Directory); git check-ignore --quiet -- $Directory')
+    & $ignoreProbe ($ignored + [IO.Path]::DirectorySeparatorChar)
+    if ($LASTEXITCODE -ne 0) { throw 'An ignored output directory was not recognized.' }
+    & $ignoreProbe ($inside + [IO.Path]::DirectorySeparatorChar)
+    if ($LASTEXITCODE -ne 1) { throw 'An unignored output directory was not recognized.' }
     $output = Join-Path $temporary 'output'
     if ($IsWindows) {
         $gitState.Dirty = @(' M README.md')
@@ -79,6 +94,28 @@ try {
         Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $output } `
             'Use a new output directory*'
         if ([IO.File]::ReadAllText($marker) -cne 'keep') { throw 'A rejected release overwrote an existing artifact.' }
+        Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $inside } `
+            'Release output inside the checkout must be Git-ignored*'
+        if (Test-Path -LiteralPath $inside) { throw 'An unignored release output was created before rejection.' }
+        function Get-Item {
+            param($LiteralPath, $ErrorAction)
+            throw 'Synthetic certificate preflight reached.'
+        }
+        $relativeIgnored = [IO.Path]::GetRelativePath($checkout, $ignored)
+        Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $relativeIgnored } `
+            'Synthetic certificate preflight reached.'
+        $before = $gitState.IgnoreChecks
+        $external = Join-Path $temporary 'external-release'
+        Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $external } `
+            'Synthetic certificate preflight reached.'
+        $sibling = $checkout + '-release-test-' + [guid]::NewGuid().ToString('N')
+        Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $sibling } `
+            'Synthetic certificate preflight reached.'
+        if ($gitState.IgnoreChecks -ne $before -or (Test-Path -LiteralPath $ignored) -or
+            (Test-Path -LiteralPath $external) -or (Test-Path -LiteralPath $sibling)) {
+            throw 'Ignored/external output preflight checked an external path or created artifacts.'
+        }
+        Remove-Item -LiteralPath Function:\Get-Item
         @{ Version = @('1.2.3'); Commit = ('a' * 40); Thumbprint = ('A' * 40) } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'release.json')
         $before = $ghCalls
@@ -88,7 +125,7 @@ try {
         Assert-Rejected { & "$build/Release.ps1" -Version 1.2.3 -Thumbprint ('A' * 40) -OutputDirectory $output } `
             'Local signed releases require Windows.'
         if (Test-Path -LiteralPath $output) { throw 'An unsupported release created artifacts.' }
-        Write-Output 'Windows dirty-source, existing-output and draft-manifest cases were not run.'
+        Write-Output 'Windows dirty-source, output-preflight and draft-manifest cases were not run.'
     }
 } finally {
     Remove-Item -LiteralPath $temporary -Recurse

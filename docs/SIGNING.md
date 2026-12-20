@@ -66,7 +66,10 @@ $thumbprint = '<your 40-hex-character certificate thumbprint>'
 Replace the placeholder and use a new version. The script runs the .NET tests,
 builds a self-contained Windows x64 application and verifies signing and
 packaging. It refuses dirty source, source changes during the build or an existing output directory. An explicit
-`-OutputDirectory` can select another new directory.
+`-OutputDirectory` can select another new directory, but it must be outside
+the checkout or Git-ignored (for example, beneath `artifacts/`). An unignored
+directory inside the checkout is rejected before building or signing, because
+its generated files would otherwise invalidate the clean-source check.
 
 The pipeline signs project binaries first, then uses Velopack signing for its
 generated updater/launcher and inner Setup, embeds that signed Setup in the
