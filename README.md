@@ -58,8 +58,10 @@ port at `127.0.0.1:29420`. Results and limitations are in the
 1. Download `Setup.exe` from [Releases](https://github.com/zolij/verse-data-gateway/releases),
    install it for your Windows user, then launch it from the Start menu/tray.
    Supported target: Windows 11 x64. No separate .NET runtime is required.
-   Current previews are explicitly **unsigned**; Windows may show a
-   publisher/SmartScreen warning. Trusted signing requires external approval.
+   Preview builds are explicitly **unsigned**; Windows may warn or block
+   installation and execution. Check the release notes for signing status and
+   read the [Windows warning guidance](docs/INSTALLATION.md#windows-trust-and-warnings).
+   Stable releases require local signing and verification before publication.
    The ZIP from a successful [Actions run](https://github.com/zolij/verse-data-gateway/actions)
    remains available for portable use; extract all files before running the EXE.
 2. In the game's **Options > Comms, FOIP, VR & Head Tracking**, set
@@ -320,7 +322,7 @@ never auto-install on startup. You can skip a version until a newer one is
 available; a manual check can still offer the skipped version.
 Unsigned preview updates require an explicit
 Settings opt-in. See [installation and update privacy](docs/INSTALLATION.md)
-and the [Code signing policy](docs/SIGNING.md).
+and the [local signing and release procedure](docs/SIGNING.md).
 
 The installer asks whether to send usage statistics before installation.
 Portable copies and silent installations ask on first launch instead.
