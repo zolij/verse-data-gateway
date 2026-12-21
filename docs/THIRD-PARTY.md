@@ -15,6 +15,7 @@ versions and hashes are recorded in the projects' NuGet lock files.
 | .NET runtime | 10.0.15 | [MIT](licenses/DotnetRuntime.txt), [notices](licenses/DotnetRuntime.NOTICES.txt) |
 | Windows Desktop runtime | 10.0.15 | [MIT](licenses/WindowsDesktop.txt), applicable .NET component notices above |
 | Velopack library, installer and updater | 1.2.161 | [MIT](licenses/Velopack.txt) |
+| SortableJS (MFD layout editor, `mfd/assets/vendor/sortable.min.js`) | 1.15.7 | [MIT](licenses/SortableJS.txt) |
 
 Build/test tools (including Grpc.Tools, xUnit, ASP.NET Core test hosting and
 JsonSchema.Net) are not shipped as application dependencies. Their NuGet
