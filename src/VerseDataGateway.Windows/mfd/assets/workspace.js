@@ -821,10 +821,13 @@ const MfdWorkspace = (() => {
       model.insert(current, tile, target, at);
       selection = tile.id;
     }, { message: 'Added "' + tile.label + '". Save to keep it.' });
-    if (parentId === undefined && narrow()) {
-      libraryOpen = false;
-      controls();
-    }
+    closeLibraryDrawer();
+  }
+  // On narrow screens the drawer covers the layout, so it closes once something was added.
+  function closeLibraryDrawer() {
+    if (!libraryOpen || !narrow()) return;
+    libraryOpen = false;
+    controls();
   }
   function addOnto(key, targetId) {
     const tile = fromLibrary(key);
@@ -832,6 +835,7 @@ const MfdWorkspace = (() => {
       model.insert(current, tile, null, Infinity);
       selection = model.combine(current, tile.id, targetId, uuid)?.id ?? tile.id;
     }, { message: 'Added "' + tile.label + '" to a combined card.' });
+    closeLibraryDrawer();
   }
   function combineTiles(sourceId, targetId) {
     edit(current => {
