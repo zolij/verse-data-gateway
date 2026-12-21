@@ -47,6 +47,7 @@ public sealed record MfdProfile
     public required string Name { get; init; }
     public required MfdPage[] Pages { get; init; }
 
+    public static IReadOnlyList<string> Sizes { get; } = Array.AsReadOnly(new[] { "mini", "compact", "normal", "wide", "large" });
     public const int MaxProfiles = 32;
     public const int MaxPages = 16;
     public const int MaxTiles = 64;
@@ -96,7 +97,7 @@ public sealed record MfdProfile
                 {
                     if (component || tile.Field != "" || tile.Action is not null || tile.HoldMs is not null ||
                         tile.Format is not ("auto" or "number") || tile.Rules is null || tile.Rules.Length != 0 ||
-                        tile.Size is not ("normal" or "wide" or "large") || tile.Decimals is < 0 or > 6 ||
+                        !Sizes.Contains(tile.Size) || tile.Decimals is < 0 or > 6 ||
                         tile.Components is null || tile.Components.Length is < 1 or > MaxComponents)
                         throw new ArgumentException("Invalid combined tile.");
                     foreach (var child in tile.Components) ValidateTile(child, true);
@@ -124,7 +125,7 @@ public sealed record MfdProfile
                         field.Repeated != (tile.Widget == "list"))
                         throw new ArgumentException("Widget is incompatible with the telemetry field.");
                 }
-                if (tile.Size is not ("normal" or "wide" or "large") || tile.Decimals is < 0 or > 6)
+                if (!Sizes.Contains(tile.Size) || tile.Decimals is < 0 or > 6)
                     throw new ArgumentException("Invalid tile size or decimal precision.");
                 if (tile.Format is not ("auto" or "number" or "percent_fraction" or "percent" or "percent_max") ||
                     tile.Format is not ("auto" or "number") && (field is null || !MfdFieldFormats.IsNumeric(field)) ||

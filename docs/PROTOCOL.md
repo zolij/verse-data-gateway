@@ -481,8 +481,10 @@ is bounded as described above. Saved actions that are absent from the current
 game catalogue remain in the profile but cannot be triggered.
 Older gateway versions do not recognize combined cards and cannot open profiles
 containing them; export a backup before downgrading.
-Sizes are `normal` (1×1), `wide` (2×1) or `large` (2×2), with responsive
-width clamping. Decimal precision is 0–6; int64/uint64 wire strings are not
+Sizes are measured in cells of an 8-column grid (4 columns on narrow
+screens): `mini` (1×1), `compact` (2×1), `normal` (2×2), `wide` (4×2) or
+`large` (4×4), with responsive width clamping. Tiles flow in array order and
+smaller tiles may fill earlier gaps. Decimal precision is 0–6; int64/uint64 wire strings are not
 converted to imprecise JavaScript numbers. A status tile can have at most 32
 rules: `{value, label, color}`. Values are exact raw scalar text (e.g. `false`
 or an enum name), unique within the tile, with a 128-character limit. Rule

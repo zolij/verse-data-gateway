@@ -48,6 +48,25 @@ public sealed class MfdProfileTests : IDisposable
         Assert.Equal("{invalid", File.ReadAllText(path));
     }
 
+    [Theory]
+    [InlineData("mini", true)]
+    [InlineData("compact", true)]
+    [InlineData("large", true)]
+    [InlineData("tiny", false)]
+    public void TileSizesAcceptGridPresetsOnly(string size, bool valid)
+    {
+        var draft = Draft();
+        var tile = draft.Pages[0].Tiles[0] with { Size = size };
+        var combined = tile with { Id = Guid.NewGuid(), Field = "", Label = "Group", Widget = "combined",
+            Components = [tile with { Id = Guid.NewGuid() }] };
+        foreach (var candidate in new[] { tile, combined })
+        {
+            var profile = draft with { Pages = [draft.Pages[0] with { Tiles = [candidate] }] };
+            if (valid) profile.Validate();
+            else Assert.Throws<ArgumentException>(profile.Validate);
+        }
+    }
+
     [Fact]
     public void CombinedTilesRoundTripAndRejectInvalidComponents()
     {
