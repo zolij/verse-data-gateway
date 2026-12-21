@@ -354,6 +354,13 @@ const control = (view, name) => find(view.element("tile-settings"), item => item
 function drop(view, list, options) {
   const instance = view.sortables.filter(item => item.target === list && !item.destroyed).at(-1);
   assert.ok(instance, "List is not sortable");
+  // Sortable has already placed the item when onEnd fires; the editor reads its index from the siblings.
+  if (options.item && options.newDraggableIndex != null) {
+    let previous = null;
+    for (let index = 0; index < options.newDraggableIndex; index++)
+      previous = { dataset: { tileId: `before-${index}` }, previousElementSibling: previous };
+    options.item.previousElementSibling = previous;
+  }
   instance.options.onEnd(options);
   return new Promise(resolve => setImmediate(resolve));
 }

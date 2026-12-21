@@ -24,7 +24,10 @@ const MfdEditorDnd = (() => {
       chosenClass: "sortable-chosen",
       dragClass: "sortable-drag",
       scroll: true,
-      bubbleScroll: true
+      bubbleScroll: true,
+      // Only the outer edges of a card reorder; its centre is reserved for combining.
+      invertSwap: true,
+      invertedSwapThreshold: edge * 2
     };
 
     function clearTarget() {
@@ -72,9 +75,30 @@ const MfdEditorDnd = (() => {
     }
     // Sortable still runs its own drop cleanup after onEnd; the model update and re-render wait for it.
     const later = callback => Promise.resolve().then(callback);
-    const blockWhileCombining = () => combineTarget ? false : undefined;
+    // Sortable swaps with a card in another row as soon as the pointer enters it, which would make the
+    // centre unreachable. Top-level cards therefore only reorder from their side edges (or any edge when
+    // they fill the row); the rest of the card is left for combining.
+    function allowMove(event) {
+      if (combineTarget) return false;
+      const related = event.related, point = event.originalEvent?.touches?.[0] ?? event.originalEvent;
+      if (!related?.matches?.("#custom-cards > [data-tile-id]") || point?.clientX == null) return undefined;
+      const rect = related.getBoundingClientRect();
+      const x = (point.clientX - rect.left) / rect.width, y = (point.clientY - rect.top) / rect.height;
+      if (y < 0 || y > 1) return undefined;
+      // The pointer's side decides before/after; Sortable's own row heuristics flip-flop with mixed sizes.
+      if (x <= edge || x >= 1 - edge) return x > .5 ? 1 : -1;
+      const fullRow = rect.width >= related.parentElement.clientWidth * .75;
+      return fullRow && (y <= edge || y >= 1 - edge) ? (y > .5 ? 1 : -1) : false;
+    }
     const parentOf = list => list?.dataset.parentId || null;
-    const indexOf = event => event.newDraggableIndex ?? event.newIndex ?? Infinity;
+    // Counted from the DOM: library placeholders do not match the list's draggable selector, so Sortable's
+    // own draggable index is wrong for them.
+    function indexOf(event) {
+      let index = 0;
+      for (let node = event.item.previousElementSibling; node; node = node.previousElementSibling)
+        if (node.dataset?.tileId) index++;
+      return index;
+    }
 
     function destroy(list) {
       for (const instance of list.splice(0)) instance.destroy?.();
@@ -83,7 +107,7 @@ const MfdEditorDnd = (() => {
       const target = finish();
       const id = event.item.dataset.tileId;
       const parent = parentOf(event.to), index = indexOf(event);
-      const moved = event.to !== event.from || event.oldDraggableIndex !== event.newDraggableIndex;
+      const moved = event.to !== event.from || event.oldDraggableIndex !== index;
       later(() => {
         if (target) handlers.combine(id, target);
         else if (moved) handlers.move(id, parent, index);
@@ -98,9 +122,9 @@ const MfdEditorDnd = (() => {
         ...base,
         disabled,
         group: { name: "tiles", pull: true, put: true },
-        draggable: "[data-tile-id]",
+        draggable: ">[data-tile-id]",
         onStart: event => begin(event.item, false),
-        onMove: blockWhileCombining,
+        onMove: allowMove,
         onEnd: layoutEnd
       }));
       for (const list of groups) instances.push(Sortable.create(list, {
@@ -110,7 +134,7 @@ const MfdEditorDnd = (() => {
           item.dataset.libraryWidget !== "combined" },
         draggable: "[data-tile-id]",
         onStart: event => begin(event.item, false),
-        onMove: blockWhileCombining,
+        onMove: allowMove,
         onEnd: layoutEnd
       }));
     }
@@ -126,7 +150,7 @@ const MfdEditorDnd = (() => {
         draggable: ".library-item",
         filter: "button, input, select, a, summary, .preset-fields",
         onStart: event => begin(event.item, true),
-        onMove: blockWhileCombining,
+        onMove: allowMove,
         onEnd: event => {
           const target = finish();
           const key = event.item.dataset.libraryKey;
