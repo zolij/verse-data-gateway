@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const { webcrypto } = require("node:crypto");
 
 const assets = path.join(__dirname, "../../src/VerseDataGateway.Windows/mfd/assets");
-const source = ["presentation.js", "triggers.js", "workspace.js"]
+const source = ["presentation.js", "triggers.js", "presets.js", "editor-model.js", "editor-dnd.js", "editor-library.js",
+  "editor-inspector.js", "workspace.js"]
   .map(file => fs.readFileSync(path.join(assets, file), "utf8")).join("\n");
 const enter = "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT";
 test("offline catalog matches the documented PTU snapshot", () => {
@@ -42,28 +43,45 @@ const profile = revision => ({
 
 async function fixture({ preference = { profile: "ship", page: "flight" }, startEmpty = false, failInitialFields = false, failInitialEvents = false, withAction = false, mappedAction = false, gameUnavailable = false, libraryUnavailable = false, combined = false, twoActions = false, actionsOnly = false, previousLights = false, withContract = false, extraFields = [], extraTiles = [] } = {}) {
   const elements = new Map();
-  function element() {
+  const sortables = [];
+  function element(tag = "div") {
     const queries = new Map();
-    return {
-      children: [], dataset: {}, value: "", hidden: false, disabled: false, textContent: "", listeners: new Map(),
-      classList: { toggle() {}, add() {}, remove() {} },
-      append(...items) { this.children.push(...items); },
-      replaceChildren(...items) { this.children = items; },
+    const classes = new Set();
+    const attributes = new Map();
+    const item = {
+      tagName: String(tag).toUpperCase(), children: [], dataset: {}, value: "", hidden: false, disabled: false,
+      textContent: "", listeners: new Map(), parent: null,
+      classList: {
+        toggle(name, force = !classes.has(name)) { force ? classes.add(name) : classes.delete(name); return force; },
+        add(...names) { for (const name of names) classes.add(name); },
+        remove(...names) { for (const name of names) classes.delete(name); },
+        contains: name => classes.has(name)
+      },
+      get className() { return [...classes].join(" "); },
+      set className(value) { classes.clear(); for (const name of String(value).split(" ").filter(Boolean)) classes.add(name); },
+      append(...items) { for (const child of items) if (child && typeof child === "object") child.parent = this; this.children.push(...items); },
+      prepend(...items) { for (const child of items) if (child && typeof child === "object") child.parent = this; this.children.unshift(...items); },
+      replaceChildren(...items) { this.children = []; this.append(...items); },
+      remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; },
       get childElementCount() { return this.children.length; },
       get options() { return this.children; },
       get selectedOptions() { return this.children.filter(option => option.value === this.value); },
-      setAttribute() {},
+      setAttribute(name, value) { attributes.set(name, String(value)); },
+      getAttribute: name => attributes.get(name) ?? null,
+      closest() { return null; },
       focus() {},
       select() {},
       close() { this.open = false; },
       showModal() { this.open = true; },
       addEventListener(type, callback) { this.listeners.set(type, callback); },
-      click() { return this.listeners.get("click")?.(); },
+      click() { return this.listeners.get("click")?.({ target: this, stopPropagation() {} }); },
       querySelector(selector) {
         if (!queries.has(selector)) queries.set(selector, element());
         return queries.get(selector);
-      }
+      },
+      querySelectorAll() { return []; }
     };
+    return item;
   }
   const getElement = id => {
     if (!elements.has(id)) {
@@ -159,18 +177,23 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
     headers: { get: () => etag },
     json: async () => structuredClone(data)
   });
+  getElement("library-tabs").append(...["templates", "fields", "controls"].map(tab =>
+    Object.assign(getElement("library-tab-" + tab), { dataset: { tab } })));
   const workspace = vm.runInNewContext(source + "\nMfdWorkspace;", {
-    document: { getElementById: getElement, createElement: element, querySelector: getElement, querySelectorAll: selector => {
-      if (!selector.includes(".combined-settings input")) return [];
-      const groups = getElement("custom-cards").children;
-      return groups.flatMap(group => group.children.filter(child => child.className === "combined-settings").flatMap(child => child.children));
+    document: { getElementById: getElement, createElement: element, querySelector: getElement, querySelectorAll: () => [],
+      body: element("body"), addEventListener() {}, removeEventListener() {} },
+    window: { addEventListener() {}, confirm: () => true, matchMedia: () => ({ matches: false }) },
+    Sortable: { create(target, options) {
+      const instance = { target, options, destroyed: false, destroy() { this.destroyed = true; },
+        option(name, value) { this.options[name] = value; } };
+      sortables.push(instance);
+      return instance;
     } },
-    window: { addEventListener() {}, confirm: () => true },
     localStorage: { getItem: () => preference ? JSON.stringify(preference) : null, setItem() {} },
     MfdFocus: { update() {} }, AbortSignal, TextEncoder, Blob, crypto: webcrypto, CSS: { escape: value => value },
     URL: { createObjectURL: blob => { exports.push(blob); return "blob:test"; }, revokeObjectURL() {} },
     Option: function (text, value) { return Object.assign(element(), { textContent: text, value }); },
-    setInterval: callback => { poll = callback; }, setTimeout() {},
+    setInterval: callback => { poll = callback; }, setTimeout() {}, clearTimeout() {},
     fetch: async (url, options) => {
       if (url.endsWith("/fields")) {
         if (failedFields) { failedFields = false; return response(503, { message: "Field catalog unavailable" }); }
@@ -255,7 +278,7 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   await workspace.start();
   assert.equal(getElement("page-title").textContent, startEmpty ? "Your flight deck" : "Flight");
   return {
-    workspace, element: getElement, poll: () => poll(), summaryStatuses, actionRequests, savedBodies, exports,
+    workspace, element: getElement, poll: () => poll(), sortables, summaryStatuses, actionRequests, savedBodies, exports,
     setFields: value => { fields.splice(0, fields.length, ...value); },
     failNextFields: () => { failedFields = true; },
     setEvents: value => { eventCatalog = value; },
@@ -305,10 +328,34 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   };
 }
 
+function find(root, predicate, all = []) {
+  for (const child of root?.children ?? []) {
+    if (!child || typeof child !== "object") continue;
+    if (predicate(child)) all.push(child);
+    find(child, predicate, all);
+  }
+  return all;
+}
+function libraryItems(view, tab) {
+  view.element("library-tab-" + tab).click();
+  return find(view.element("library-results"), item => !!item.dataset?.libraryKey);
+}
+const libraryNotes = view => view.element("library-results").children
+  .filter(item => item.className === "library-empty").map(item => item.textContent);
+const itemTitle = item => item.children[1].children[0].textContent;
+const addItem = item => item.children[2].click();
 function presetCard(view, name) {
-  const card = view.element("preset-results").children.find(item => item.children[0]?.children[0]?.textContent === name);
+  const card = libraryItems(view, "templates").find(item => itemTitle(item) === name);
   assert.ok(card, `Missing template: ${name}`);
   return card;
+}
+const addTemplate = (view, name) => addItem(presetCard(view, name));
+const control = (view, name) => find(view.element("tile-settings"), item => item.dataset?.control === name)[0];
+function drop(view, list, options) {
+  const instance = view.sortables.filter(item => item.target === list && !item.destroyed).at(-1);
+  assert.ok(instance, "List is not sortable");
+  instance.options.onEnd(options);
+  return new Promise(resolve => setImmediate(resolve));
 }
 
 test("action tile sends a bounded command only when online and reports acceptance", async () => {
@@ -338,20 +385,21 @@ test("live controls and editing remain available if the saved action library fai
   const view = await fixture({ withAction: true, libraryUnavailable: true });
   assert.equal(view.element("custom-cards").children[0].children[3].disabled, false);
   await view.element("edit-profile").click();
-  assert.match(view.element("action-results").children[1].textContent, /unreadable/);
-  assert.equal(view.element("action-results").children[2].children[0].textContent, "Invoke Ping");
+  assert.equal(itemTitle(libraryItems(view, "controls")[0]), "Invoke Ping");
+  assert.match(libraryNotes(view)[0], /unreadable/);
 });
 
-test("combined settings are disabled while a save is in flight", async () => {
+test("card settings cannot change the draft while a save is in flight", async () => {
   const view = await fixture({ mappedAction: true, combined: true });
   await view.element("edit-profile").click();
-  const settings = view.element("custom-cards").children[0].children[1].children;
+  view.element("custom-cards").children[0].click();
+  const name = control(view, "label");
+  assert.equal(name.value, "Shields");
   const blocked = view.blockNextSave();
   const pending = view.element("save-profile").click();
   await blocked.waiting;
-  assert.ok(settings.every(item => item.disabled));
-  settings[0].value = "Changed while saving";
-  settings[0].listeners.get("input")();
+  name.value = "Changed while saving";
+  name.listeners.get("input")();
   blocked.release();
   await pending;
   assert.equal(view.savedBodies[0].pages[0].tiles[0].label, "Shields");
@@ -391,70 +439,163 @@ for (const fail of [false, true]) {
 test("editing can add a game control without triggering it", async () => {
   const view = await fixture({ withAction: true });
   await view.element("edit-profile").click();
-  const action = view.element("action-results").children[1];
-  assert.ok(action);
-  action.click();
-  assert.equal(view.element("tile-widget").value, "action");
-  assert.equal(view.element("tile-action").value, "v_invoke_ping");
-  view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
-  assert.equal(view.element("tile-message").textContent, "");
+  addItem(libraryItems(view, "controls")[0]);
   assert.equal(view.element("custom-cards").children.length, 2);
+  assert.equal(control(view, "action").value, "v_invoke_ping");
+  await view.element("save-profile").click();
+  assert.deepEqual(view.savedBodies[0].pages[0].tiles.map(tile => [tile.widget, tile.action]),
+    [["action", "v_invoke_ping"], ["action", "v_invoke_ping"]]);
   assert.deepEqual(view.actionRequests, []);
 });
 
 test("known controls remain editable when the game is unavailable", async () => {
   const view = await fixture({ withAction: true, gameUnavailable: true });
   await view.element("edit-profile").click();
-  assert.match(view.element("action-results").children[1].textContent, /Game unavailable/);
-  view.element("action-results").children[2].click();
-  assert.equal(view.element("tile-action").value, "v_invoke_ping");
-  view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
-  assert.equal(view.element("tile-message").textContent, "");
+  const [known] = libraryItems(view, "controls");
+  assert.match(libraryNotes(view)[0], /Game unavailable/);
+  addItem(known);
+  assert.equal(control(view, "action").value, "v_invoke_ping");
+  assert.equal(view.element("custom-cards").children.length, 2);
   assert.deepEqual(view.actionRequests, []);
 });
 
 test("the editor keeps mapped controls and telemetry on separate tiles", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  view.element("action-results").children[1].click();
-  assert.equal(view.element("tile-widget").value, "action");
-  assert.equal(view.element("tile-field").disabled, true);
-  assert.equal(view.element("action-note").hidden, false);
-  assert.ok(view.element("tile-widget").options.find(option => option.value === "value").disabled);
-  view.element("field-results").children[0].children[1].click();
-  assert.equal(view.element("tile-widget").value, "value");
-  assert.equal(view.element("tile-action").disabled, true);
-  assert.equal(view.element("action-note").hidden, true);
-  assert.ok(view.element("tile-widget").options.find(option => option.value === "action").disabled);
+  addItem(libraryItems(view, "controls")[0]);
+  assert.ok(control(view, "action"));
+  assert.equal(control(view, "field"), undefined);
+  addItem(libraryItems(view, "fields")[0]);
+  assert.equal(control(view, "field").value, "vehicle.state.flight.settings.advanced_hud_enabled_nav");
+  assert.equal(control(view, "action"), undefined);
+  assert.ok(control(view, "widget").options.every(option => option.value !== "action"));
+  assert.deepEqual(view.savedBodies, []);
   assert.deepEqual(view.actionRequests, []);
 });
 
 test("the editor combines existing tiles and adds a field without triggering controls", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  const actionCard = view.element("custom-cards").children[0];
-  const combine = actionCard.children.at(-1).children[1].children.find(button => button.textContent === "COMBINE");
-  await combine.click();
+  view.element("custom-cards").children[0].click();
+  find(view.element("tile-settings"), item => item.textContent === "Make combined card")[0].click();
   let group = view.element("custom-cards").children[0];
   assert.equal(group.dataset.widget, "combined");
-  assert.equal(group.children[2].children.length, 1);
-  view.element("field-results").children[0].children[1].click();
-  view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
-  assert.equal(view.element("tile-message").textContent, "");
+  assert.equal(group.children[1].children.length, 1);
+  addItem(libraryItems(view, "fields")[0]);
   group = view.element("custom-cards").children[0];
-  assert.equal(group.children[2].children.length, 2);
+  assert.equal(group.children[1].children.length, 2);
   await view.element("save-profile").click();
   assert.equal(view.savedBodies[0].pages[0].tiles[0].components.length, 2);
   assert.deepEqual(view.actionRequests, []);
 });
 
+const extraValue = (id, label) => ({ id: "00000000-0000-4000-8000-00000000000" + id, field: "vehicle.state.shields.level",
+  label, widget: "value", size: "normal", decimals: 2, format: "auto", rules: [] });
+const ids = cards => cards.map(card => card.dataset.tileId);
+
+test("dragging reorders cards and moves them into combined cards with undo and redo", async () => {
+  const view = await fixture({ mappedAction: true, combined: true, extraTiles: [extraValue(1, "Alpha"), extraValue(2, "Beta")] });
+  await view.element("edit-profile").click();
+  const grid = view.element("custom-cards");
+  const [group, alpha, beta] = ids(grid.children);
+  await drop(view, grid, { item: { dataset: { tileId: beta } }, from: grid, to: grid, oldDraggableIndex: 2, newDraggableIndex: 0 });
+  assert.deepEqual(ids(grid.children), [beta, group, alpha]);
+  const components = grid.children[1].children[1];
+  assert.equal(components.dataset.parentId, group);
+  await drop(view, grid, { item: { dataset: { tileId: alpha } }, from: grid, to: components, oldDraggableIndex: 2, newDraggableIndex: 0 });
+  assert.deepEqual(ids(grid.children), [beta, group]);
+  assert.equal(grid.children[1].children[1].children[0].dataset.tileId, alpha);
+  view.element("undo-edit").click();
+  assert.deepEqual(ids(grid.children), [beta, group, alpha]);
+  view.element("undo-edit").click();
+  assert.deepEqual(ids(grid.children), [group, alpha, beta]);
+  assert.equal(view.element("undo-edit").disabled, true);
+  view.element("redo-edit").click();
+  view.element("redo-edit").click();
+  assert.deepEqual(ids(grid.children), [beta, group]);
+  await view.element("save-profile").click();
+  assert.deepEqual(view.savedBodies[0].pages[0].tiles[1].components.map(item => item.label), ["Alpha", "Power", "Shields"]);
+  assert.deepEqual(view.actionRequests, []);
+});
+
+test("keyboard moves and removals are undoable", async () => {
+  const view = await fixture({ mappedAction: true, extraTiles: [extraValue(1, "Alpha")] });
+  await view.element("edit-profile").click();
+  const grid = view.element("custom-cards");
+  const [control, alpha] = ids(grid.children);
+  grid.children[0].listeners.get("keydown")({ key: "ArrowRight", altKey: true, target: grid.children[0], preventDefault() {} });
+  assert.deepEqual(ids(grid.children), [alpha, control]);
+  grid.children[0].listeners.get("keydown")({ key: "Delete", target: grid.children[0], preventDefault() {} });
+  assert.deepEqual(ids(grid.children), [control]);
+  assert.equal(view.element("editor-toast").hidden, false);
+  assert.match(view.element("toast-message").textContent, /Removed "Alpha"/);
+  view.element("toast-undo").click();
+  assert.deepEqual(ids(grid.children), [alpha, control]);
+  assert.equal(view.element("editor-toast").hidden, true);
+});
+
+test("library items can be dropped at a position or into a combined card", async () => {
+  const view = await fixture({ mappedAction: true, combined: true });
+  await view.element("edit-profile").click();
+  const grid = view.element("custom-cards");
+  const field = libraryItems(view, "fields").find(item => item.dataset.libraryKey === "field:vehicle.state.lights_enabled");
+  const list = field.parent;
+  await drop(view, list, { item: { dataset: field.dataset, remove() {} }, from: list, to: grid, newDraggableIndex: 0 });
+  assert.equal(grid.children.length, 2);
+  assert.equal(grid.children[0].children[0].textContent, "Lights Enabled");
+  assert.equal(control(view, "field").value, "vehicle.state.lights_enabled");
+  const components = grid.children[1].children[1];
+  const action = libraryItems(view, "controls")[0];
+  await drop(view, action.parent, { item: { dataset: action.dataset, remove() {} }, from: action.parent, to: components, newDraggableIndex: 1 });
+  assert.deepEqual(grid.children[1].children[1].children.map(item => item.dataset.widget), ["value", "action", "action"]);
+  const template = presetCard(view, "Vehicle lights");
+  await drop(view, template.parent, { item: { dataset: template.dataset, remove() {} }, from: template.parent, to: template.parent });
+  assert.equal(grid.children.length, 2);
+  assert.deepEqual(view.actionRequests, []);
+});
+
+test("cards resize through the compact and mini sizes", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  const card = () => view.element("custom-cards").children[0];
+  const tool = label => card().children.at(-1).children.find(item => item.title.startsWith(label));
+  card().click();
+  assert.equal(card().children.at(-1).className, "card-toolbar");
+  tool("Make Shields smaller").click();
+  assert.ok(card().classList.contains("size-compact"));
+  tool("Make Shields smaller").click();
+  assert.ok(card().classList.contains("size-mini"));
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].size, "mini");
+  await view.element("edit-profile").click();
+  view.element("custom-cards").children[0].click();
+  control(view, "size-large").click();
+  assert.ok(card().classList.contains("size-large"));
+});
+
+test("pages can be added, reordered and deleted with an undo toast", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  view.element("add-page").click();
+  const navigation = view.element("page-navigation");
+  assert.equal(navigation.children.length, 3);
+  assert.equal(view.element("page-title").textContent, "Page 3");
+  await drop(view, navigation, { oldIndex: 2, newIndex: 0 });
+  assert.match(navigation.children[0].textContent, /Page 3/);
+  view.element("delete-page").click();
+  assert.equal(navigation.children.length, 2);
+  assert.match(view.element("toast-message").textContent, /Deleted page "Page 3"/);
+  view.element("toast-undo").click();
+  assert.equal(navigation.children.length, 3);
+  await view.element("save-profile").click();
+  assert.deepEqual(view.savedBodies[0].pages.map(item => item.name), ["Page 3", "Flight", "Crew"]);
+});
+
 test("the lights template includes the observed field and controls even if unselected", async () => {
   const view = await fixture({ withAction: true, gameUnavailable: true });
   await view.element("edit-profile").click();
-  const template = presetCard(view, "Vehicle lights").children[0];
-  assert.equal(template.children[0].textContent, "Vehicle lights");
-  template.click();
-  const preview = view.element("custom-cards").children[1].children[2].children;
+  addTemplate(view, "Vehicle lights");
+  const preview = view.element("custom-cards").children[1].children[1].children;
   assert.deepEqual(preview.slice(1).map(item => item.children[0].textContent), ["Toggle"]);
   await view.element("save-profile").click();
   const group = view.savedBodies[0].pages[0].tiles[1];
@@ -475,9 +616,9 @@ test("all built-in templates render direct, descriptive controls", async () => {
   const names = ["Vehicle lights", "Landing gear", "G-safe", "Coupled flight", "Master mode",
     "Advanced HUD", "Flight light amplification", "System power"];
   for (let index = 0; index < expected.length; index++) {
-    presetCard(view, names[index]).children[0].click();
+    addTemplate(view, names[index]);
     const group = view.element("custom-cards").children.at(-1);
-    const components = group.children[2].children;
+    const components = group.children[1].children;
     assert.deepEqual(components.filter(item => item.dataset.widget === "action").map(item => item.children[0].textContent), expected[index]);
     assert.ok(components.every(item => !item.className?.includes("instrument size-")));
   }
@@ -499,26 +640,26 @@ test("template library explains every template and its shared field requirements
     { path: "actor.vitals.health.max", repeated: false, numeric: true }
   ] });
   await view.element("edit-profile").click();
-  const cards = view.element("preset-results").children.slice(1);
+  const cards = libraryItems(view, "templates");
   assert.equal(cards.length, 16);
+  const body = card => card.children[1].children;
   for (const card of cards) {
-    assert.ok(card.children[0].children[1].textContent);
-    assert.match(card.children[0].children[2].textContent, /fields shared on PC/);
-    assert.ok(card.children[1].children[1].children.length);
+    assert.ok(body(card)[1].textContent);
+    assert.match(body(card)[2].textContent, /fields shared on PC/);
+    assert.ok(body(card)[3].children[1].children.length);
   }
-  assert.match(presetCard(view, "Advanced HUD").children[0].children[2].textContent, /^3 \/ 3 /);
-  assert.match(presetCard(view, "System power").children[0].children[2].textContent, /^4 \/ 4 /);
+  assert.match(body(presetCard(view, "Advanced HUD"))[2].textContent, /^3 \/ 3 /);
+  assert.match(body(presetCard(view, "System power"))[2].textContent, /^4 \/ 4 /);
   const vitals = presetCard(view, "Actor vitals");
-  assert.match(vitals.children[0].children[2].textContent, /^2 \/ 10 /);
-  const fields = vitals.children[1].children[1].children;
+  assert.match(body(vitals)[2].textContent, /^2 \/ 10 /);
+  const fields = body(vitals)[3].children[1].children;
   assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.health.max").children[0].textContent,
     "Health maximum / Shared");
   assert.equal(fields.find(item => item.children[1].textContent === "actor.vitals.oxygen.max").children[0].textContent,
     "Blood oxygen maximum / Not shared");
-  const button = vitals.children[0];
-  button.click();
-  assert.equal(presetCard(view, "Actor vitals").children[0], button);
-  assert.match(view.element("workspace-message").textContent, /Added Actor vitals.*Save/);
+  addItem(vitals);
+  assert.equal(view.element("custom-cards").children.at(-1).children[0].textContent, "Actor vitals");
+  assert.match(view.element("workspace-message").textContent, /Added "Actor vitals".*Save/);
   assert.deepEqual(view.actionRequests, []);
 });
 
@@ -534,13 +675,17 @@ test("template search includes special fields, descriptions and empty results", 
   assert.ok(presetCard(view, "Actor vitals"));
   search.value = "does-not-exist";
   search.listeners.get("input")();
-  assert.equal(view.element("preset-results").children[1].textContent, "No matching templates.");
+  assert.deepEqual(libraryNotes(view), ["No matching templates."]);
+  search.value = "Advanced HUD Enabled Nav";
+  search.listeners.get("input")();
+  assert.equal(libraryItems(view, "templates").length, 0);
+  assert.deepEqual(libraryNotes(view), ["No matching templates.", "Found in Fields (1)."]);
 });
 
 test("flight templates distinguish availability, activity and master mode spooling", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  for (const name of ["G-safe", "Coupled flight", "Master mode"]) presetCard(view, name).children[0].click();
+  for (const name of ["G-safe", "Coupled flight", "Master mode"]) addTemplate(view, name);
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
   assert.deepEqual(groups.map(group => group.components.filter(item => item.widget === "value")
@@ -557,7 +702,7 @@ test("flight templates distinguish availability, activity and master mode spooli
 test("SDK telemetry templates add only editable fields without triggering actions", async () => {
   const view = await fixture({ withAction: true });
   await view.element("edit-profile").click();
-  for (const name of ["Quantum travel", "Thruster boost", "Actor vitals"]) presetCard(view, name).children[0].click();
+  for (const name of ["Quantum travel", "Thruster boost", "Actor vitals"]) addTemplate(view, name);
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
   assert.deepEqual(groups.map(group => group.label), ["Quantum travel", "Thruster boost", "Actor vitals"]);
@@ -585,7 +730,7 @@ test("SDK monitoring templates create editable fields and a shield face list", a
   ] });
   await view.element("edit-profile").click();
   for (const name of ["Fuel reserves", "Vehicle condition", "Flight instruments", "Actor environment", "Tracked contract"]) {
-    presetCard(view, name).children[0].click();
+    addTemplate(view, name);
   }
   await view.element("save-profile").click();
   const groups = view.savedBodies[0].pages[0].tiles.slice(1);
@@ -695,7 +840,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
   view.setActions([{ action_name: "v_toggle_landing_system", category: "spaceship_movement", enabled: true, holdable: false }]);
   await view.poll();
   await view.element("edit-profile").click();
-  presetCard(view, "Landing gear").children[0].click();
+  addTemplate(view, "Landing gear");
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const button = group.children[1].children[1].children[0];
@@ -712,7 +857,7 @@ test("landing gear toggle disables during deployment and retraction", async () =
 test("advanced HUD displays only the current fresh SCM or NAV state", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  presetCard(view, "Advanced HUD").children[0].click();
+  addTemplate(view, "Advanced HUD");
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [mode, scm, nav] = group.children[1].children;
@@ -751,7 +896,7 @@ test("advanced HUD displays only the current fresh SCM or NAV state", async () =
 test("system power combines shield states and provides three independent toggles", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  presetCard(view, "System power").children[0].click();
+  addTemplate(view, "System power");
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const [weapons, shields, engines] = group.children[1].children;
@@ -803,12 +948,11 @@ test("system power preserves explicit shield formats", async () => {
   for (const index of [1, 2]) {
     const view = await fixture({ mappedAction: true });
     await view.element("edit-profile").click();
-    presetCard(view, "System power").children[0].click();
+    addTemplate(view, "System power");
     const editor = view.element("custom-cards").children[1];
-    const setup = editor.children[2].children[index].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
-    await setup.click();
-    view.element("tile-format").value = "number";
-    view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
+    editor.children[1].children[index].click();
+    control(view, "format").value = "number";
+    control(view, "format").listeners.get("change")();
     await view.element("save-profile").click();
     const components = view.element("custom-cards").children[1].children[1].children;
     assert.equal(components.length, 7);
@@ -823,7 +967,7 @@ test("system power preserves explicit shield formats", async () => {
 test("built-in boolean states remain distinct from unavailable values", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
-  presetCard(view, "Vehicle lights").children[0].click();
+  addTemplate(view, "Vehicle lights");
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const value = group.children[1].children[0].children[0];
@@ -838,12 +982,10 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(value.textContent, "Unknown");
   await view.element("edit-profile").click();
-  const editorGroup = view.element("custom-cards").children[1];
-  const setup = editorGroup.children[2].children[0].children.at(-1).children[1].children.find(button => button.textContent === "SETUP");
-  await setup.click();
-  view.element("tile-format").value = "number";
-  view.element("tile-form").listeners.get("submit")({ preventDefault() {} });
-  assert.equal(view.element("tile-message").textContent, "");
+  view.element("custom-cards").children[1].children[1].children[0].click();
+  control(view, "format").value = "number";
+  control(view, "format").listeners.get("change")();
+  assert.equal(view.element("editor-error").textContent, "");
   await view.element("save-profile").click();
   snapshot.fields[path].value = true;
   view.workspace.paint(snapshot, true, 0, () => "");
@@ -856,7 +998,7 @@ test("coupled flight describes both SDK flight modes without treating unknown as
     { path, repeated: false, numeric: false, type: "bool", display_format: "number" }
   ] });
   await view.element("edit-profile").click();
-  presetCard(view, "Coupled flight").children[0].click();
+  addTemplate(view, "Coupled flight");
   await view.element("save-profile").click();
   const value = view.element("custom-cards").children[1].children[1].children[0].children[0];
   const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
@@ -962,7 +1104,7 @@ for (const preference of [null, { profile: "ship", page: "flight" }]) {
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
     assert.equal(view.element("page-title").textContent, "My MFD");
-    assert.equal(view.element("editor-toolbar").hidden, false);
+    assert.equal(view.element("editor-bar").hidden, false);
     await view.poll();
     assert.equal(view.element("profile-select").value, "draft");
     assert.equal(view.element("profile-name").value, "My new draft");
@@ -1015,7 +1157,7 @@ test("starter preview distinguishes fully shared fields and cancellation leaves 
   assert.equal(view.element("starter-missing-details").hidden, true);
   view.element("cancel-starter").click();
   assert.equal(view.element("profile-select").value, "ship");
-  assert.equal(view.element("editor-toolbar").hidden, true);
+  assert.equal(view.element("editor-bar").hidden, true);
   assert.equal(view.savedBodies.length, 0);
 });
 
@@ -1057,10 +1199,10 @@ test("initial field and event catalogue failures recover during periodic refresh
   view.setEvents([enter, "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"]);
   await view.poll();
   assert.equal(view.element("workspace-message").textContent, "");
-  assert.equal(view.element("field-results").children.length, 1);
   await view.element("new-profile").click();
   view.element("starter-empty").click();
   await view.element("create-starter").click();
+  assert.equal(libraryItems(view, "fields").length, 1);
   assert.equal(view.element("trigger-options").children.length, 2);
 });
 
@@ -1086,7 +1228,7 @@ test("catalogue failures are retried and reconnect refresh preserves an unsaved 
   view.setFields([{ path: firstField, repeated: false, numeric: true }]);
   view.setEvents([enter, leave]);
   await view.poll();
-  assert.equal(view.element("field-results").children.length, 1);
+  assert.equal(libraryItems(view, "fields").length, 1);
   assert.equal(view.element("trigger-options").children.length, 2);
   assert.equal(view.element("workspace-message").textContent, "");
   assert.equal(view.element("profile-name").value, "My unsaved draft");
@@ -1094,8 +1236,7 @@ test("catalogue failures are retried and reconnect refresh preserves an unsaved 
   view.setFields([{ path: secondField, repeated: false, numeric: true }]);
   view.setEvents([leave]);
   await view.reconnect();
-  assert.equal(view.element("field-results").children.length, 1);
-  assert.equal(view.element("field-results").children[0].children[1].children[1].textContent, secondField);
+  assert.deepEqual(libraryItems(view, "fields").map(item => item.dataset.libraryKey), ["field:" + secondField]);
   assert.equal(view.element("trigger-options").children.length, 1);
   assert.equal(view.element("profile-name").value, "My unsaved draft");
   assert.equal(view.savedBodies.length, 0);
@@ -1115,7 +1256,7 @@ test("catalogue refresh ignores requests completed for a reset session", async (
   blocked.release();
   await refreshing;
 
-  assert.equal(view.element("field-results").children[0].children[1].children[1].textContent, previousField);
+  assert.equal(view.element("library-results").children.length, 0);
   assert.doesNotMatch(view.element("workspace-message").textContent, /session changed/i);
 });
 
@@ -1131,7 +1272,8 @@ test("catalogue error transitions render and local draft exports remain availabl
   view.failNextFields();
   view.failNextEvents();
   await view.reconnect();
-  assert.equal(view.element("field-results").children[0].textContent, "Field catalog unavailable: Field catalog unavailable");
+  libraryItems(view, "fields");
+  assert.deepEqual(libraryNotes(view), ["Field catalog unavailable: Field catalog unavailable"]);
   assert.equal(view.element("trigger-options").children[0].className, "library-note");
 
   await view.element("export-draft").click();
@@ -1142,7 +1284,7 @@ test("catalogue error transitions render and local draft exports remain availabl
   assert.equal(view.savedBodies.length, 0);
 
   await view.reconnect();
-  assert.equal(view.element("field-results").children[0].className, "library-note");
+  assert.deepEqual(libraryNotes(view), ["Enable shared fields in gateway settings, then restart collection."]);
   assert.equal(view.element("trigger-options").children[0].className, "trigger-option");
   assert.equal(view.element("workspace-message").textContent, "");
 });
@@ -1167,7 +1309,7 @@ test("draft save errors remain visible in the editor", async () => {
   await view.element("save-profile").click();
   assert.equal(view.element("editor-error").hidden, false);
   assert.match(view.element("editor-error").textContent, /Invalid profile schema, name or page count/);
-  assert.equal(view.element("editor-toolbar").hidden, false);
+  assert.equal(view.element("editor-bar").hidden, false);
   assert.equal(view.savedBodies.length, 0);
 });
 
@@ -1241,7 +1383,7 @@ test("cached summaries continue warning about a remote revision without overwrit
   assert.deepEqual(view.summaryStatuses, [200, 200, 304]);
   assert.equal(view.profileReads(), 2);
   assert.equal(view.element("page-title").textContent, "Flight");
-  assert.equal(view.element("editor-toolbar").hidden, false);
+  assert.equal(view.element("editor-bar").hidden, false);
   assert.equal(view.element("conflict-actions").hidden, false);
   assert.match(view.element("workspace-message").textContent, /draft has not been overwritten/);
 });
