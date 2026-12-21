@@ -52,9 +52,19 @@
         </div>
       </div>
       <p id="workspace-message" class="workspace-message" role="status" aria-live="polite"></p>
-      <div id="editor-actions" class="editor-heading" hidden>
-        <div><span class="section-index">UNSAVED DRAFT</span><h2>Make it yours</h2></div>
-        <div class="toolbar-actions"><button id="save-profile" class="accent-button" type="button" data-action>Save display</button><button id="cancel-edit" type="button" data-action>Discard draft</button></div>
+      <div id="editor-bar" class="editor-bar" hidden>
+        <div class="editor-bar-row">
+          <button id="library-toggle" class="tool-button library-toggle" type="button" aria-expanded="false" aria-controls="editor-library"><span aria-hidden="true">+</span> Add</button>
+          <input id="profile-name" class="profile-name" maxlength="80" required aria-label="Display name" placeholder="Display name">
+          <span id="draft-state" class="draft-state" role="status">Draft</span>
+          <div class="editor-bar-actions">
+            <button id="undo-edit" class="tool-button" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><span aria-hidden="true">↶</span><span class="tool-text"> Undo</span></button>
+            <button id="redo-edit" class="tool-button" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><span aria-hidden="true">↷</span><span class="tool-text"> Redo</span></button>
+            <button id="page-settings-toggle" class="tool-button page-settings-toggle" type="button" aria-controls="editor-inspector">Page</button>
+            <button id="cancel-edit" type="button" data-action>Discard</button>
+            <button id="save-profile" class="accent-button" type="button" data-action>Save display</button>
+          </div>
+        </div>
         <p id="editor-error" class="editor-error" role="alert" hidden></p>
         <div id="conflict-actions" class="conflict-actions" hidden>
           <span>YOUR DRAFT IS SAFE / THIS DISPLAY CHANGED ELSEWHERE</span>
@@ -64,6 +74,7 @@
       </div>
       <div class="page-bar">
         <nav id="page-navigation" class="page-navigation" aria-label="Profile pages"></nav>
+        <button id="add-page" class="tool-button add-page" type="button" data-action hidden aria-label="Add page"><span aria-hidden="true">+</span> Page</button>
         <button id="leave-focus" type="button" aria-label="Exit display mode" hidden>EXIT DISPLAY</button>
       </div>
       <div id="focus-feedback" class="focus-feedback" hidden>
@@ -71,45 +82,53 @@
         <button id="dismiss-focus-message" type="button">DISMISS</button>
       </div>
       <p id="page-trigger-summary" class="trigger-summary"></p>
-      <div id="editor-toolbar" class="editor-toolbar" hidden>
-        <label>PROFILE NAME<input id="profile-name" maxlength="80" required></label>
-        <label>PAGE NAME<input id="page-name" maxlength="80" required></label>
-        <details class="trigger-disclosure">
-          <summary>Page settings and automatic switching</summary>
-          <div class="toolbar-actions page-actions">
-            <button id="add-page" type="button" data-action>Add page</button>
-            <button id="page-before" type="button" data-action>Move page left</button>
-            <button id="page-after" type="button" data-action>Move page right</button>
-            <button id="delete-page" type="button" data-action>Delete page</button>
-          </div>
-          <fieldset class="page-triggers">
-            <legend>AUTO-SWITCH TO THIS PAGE</legend>
-            <p id="trigger-note" class="library-note"></p>
-            <div id="trigger-options" class="trigger-options"></div>
-          </fieldset>
-        </details>
-        <details class="trigger-disclosure"><summary>More draft options</summary><div class="page-actions"><button id="export-draft" type="button" data-action>Export draft</button><p class="library-note">Download this draft without saving it to the PC.</p></div></details>
-      </div>
       <div class="workspace-body">
+        <aside id="editor-library" class="editor-panel editor-library" hidden aria-labelledby="library-title">
+          <div class="panel-header">
+            <div><span class="section-index">LIBRARY</span><h2 id="library-title">Add to page</h2></div>
+            <button id="library-close" class="tool-button panel-close" type="button" aria-label="Close library">✕</button>
+          </div>
+          <input id="field-search" type="search" placeholder="Search speed, shields, oxygen..." aria-label="Search templates, fields and controls">
+          <div id="library-tabs" class="library-tabs" role="tablist" aria-label="Library sections">
+            <button id="library-tab-templates" type="button" role="tab" data-tab="templates" aria-selected="true">Templates</button>
+            <button id="library-tab-fields" type="button" role="tab" data-tab="fields" aria-selected="false">Fields</button>
+            <button id="library-tab-controls" type="button" role="tab" data-tab="controls" aria-selected="false">Controls</button>
+          </div>
+          <p id="library-target" class="library-target"></p>
+          <div id="library-results" class="library-results" role="tabpanel"></div>
+          <p class="library-note library-help">Drag an item onto the layout, or tap + to add it. Templates need their fields shared in the PC MFD settings.</p>
+        </aside>
         <section class="display-surface" aria-label="Custom instruments">
-          <div id="display-canvas" class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div><a id="library-jump" class="button-link" href="#field-library" hidden>Add instruments</a></div>
-          <div id="empty-display" class="empty-display"><span class="empty-mark" aria-hidden="true">+</span><h3>Create your first MFD.</h3><p>Choose the data and controls that matter to you.</p><button id="empty-create" class="accent-button" type="button">Create a display</button><button id="empty-edit" type="button" hidden>Edit this page</button><a id="empty-add" class="button-link" href="#field-library" hidden>Add instruments</a></div>
+          <div id="display-canvas" class="view-heading"><div><span id="display-mode" class="section-index">LIVE INSTRUMENTS</span><h2 id="page-title">Your flight deck</h2></div><p id="editor-hint" class="editor-hint" hidden>Drag cards to reorder. Drop a card onto the middle of another card to combine them.</p></div>
+          <div id="empty-display" class="empty-display"><span class="empty-mark" aria-hidden="true">+</span><h3>Create your first MFD.</h3><p>Choose the data and controls that matter to you.</p><button id="empty-create" class="accent-button" type="button">Create a display</button><button id="empty-edit" type="button" hidden>Edit this page</button></div>
           <div id="custom-cards" class="instrument-grid"></div>
         </section>
-        <details id="field-library" class="field-library" hidden open>
-          <summary>Add instruments and controls</summary>
-          <a class="library-return" href="#display-canvas">Back to layout</a>
-          <span class="section-index">DISPLAY LIBRARY</span><h2>Choose what matters</h2>
-          <label for="field-search">SEARCH TEMPLATES, FIELDS AND CONTROLS</label><input id="field-search" type="search" placeholder="Speed, shields, oxygen...">
-          <p class="library-note">Add a template, then share its fields in PC MFD settings. Individual fields listed below are already shared. Use COMBINE on a tile to build your own card.</p>
-          <nav class="library-navigation" aria-label="Library sections">
-            <a href="#preset-results">Templates</a><a href="#field-results">Fields</a><a href="#action-results">Controls</a>
-          </nav>
-          <div class="library-results">
-            <div id="preset-results" class="field-group"></div><div id="field-results"></div><div id="action-results" class="field-group"></div>
-          </div>
-        </details>
+        <aside id="editor-inspector" class="editor-panel editor-inspector" hidden aria-label="Settings">
+          <section id="page-settings" class="inspector-section">
+            <div class="panel-header">
+              <div><span class="section-index">PAGE SETTINGS</span><h2 id="page-settings-title">This page</h2></div>
+              <button id="inspector-close" class="tool-button panel-close" type="button" aria-label="Close settings">✕</button>
+            </div>
+            <label>PAGE NAME<input id="page-name" maxlength="80" required></label>
+            <div class="inline-actions">
+              <button id="duplicate-page" type="button" data-action>Duplicate page</button>
+              <button id="delete-page" type="button" data-action>Delete page</button>
+            </div>
+            <fieldset class="page-triggers">
+              <legend>AUTO-SWITCH TO THIS PAGE</legend>
+              <p id="trigger-note" class="library-note"></p>
+              <div id="trigger-options" class="trigger-options"></div>
+            </fieldset>
+            <div class="inspector-footer">
+              <button id="export-draft" type="button" data-action>Export draft</button>
+              <p class="library-note">Download this draft without saving it to the PC.</p>
+            </div>
+            <p class="library-note inspector-tip">Select a card to change its data, size and look. Alt + arrow keys move the focused card; Delete removes it.</p>
+          </section>
+          <section id="tile-settings" class="inspector-section" hidden></section>
+        </aside>
       </div>
+      <div id="editor-toast" class="editor-toast" role="status" hidden><span id="toast-message"></span><button id="toast-undo" type="button">Undo</button></div>
       <footer><span>LOCAL DISPLAY / GAME CONTROLS</span><span>USE ONLY ON A TRUSTED NETWORK</span></footer>
     </section>
     <dialog id="starter-dialog" class="tile-dialog starter-dialog" aria-labelledby="starter-title">
@@ -123,42 +142,17 @@
       <div class="starter-preview"><p id="starter-description"></p><p id="starter-contents"></p><p id="starter-readiness" role="status"></p><details id="starter-missing-details"><summary>Fields to review on the PC</summary><ul id="starter-missing"></ul></details></div>
       <div class="toolbar-actions"><button id="create-starter" class="accent-button" type="button">Customize this layout</button><button id="cancel-starter" type="button">Cancel</button></div>
     </dialog>
-    <dialog id="tile-dialog" class="tile-dialog" aria-labelledby="tile-title">
-      <form id="tile-form">
-        <span class="section-index">INSTRUMENT SETTINGS</span><h2 id="tile-title">Configure tile</h2>
-        <label id="tile-field-label" for="tile-field">TELEMETRY FIELD</label><select id="tile-field"></select>
-        <label for="tile-label">LABEL</label><input id="tile-label" maxlength="80" required>
-        <div class="form-columns">
-          <label>DISPLAY TYPE<select id="tile-widget"><option value="value">Value</option><option value="status">Status indicator</option><option value="list">List</option><option value="action">Game control only</option></select></label>
-          <label>SIZE<select id="tile-size"><option value="normal">Normal / 1 x 1</option><option value="wide">Wide / 2 x 1</option><option value="large">Large / 2 x 2</option></select></label>
-        </div>
-        <details class="advanced-settings"><summary>Value format and precision</summary><div class="form-columns">
-          <label>DECIMAL PLACES<input id="tile-decimals" type="number" min="0" max="6" value="2" required></label>
-          <label>VALUE FORMAT<select id="tile-format">
-            <option value="auto">Automatic / field meaning</option>
-            <option value="number">Raw value / no percentage</option>
-            <option value="percent_fraction">Percentage / 0-1 ratio</option>
-            <option value="percent">Percentage / 0-100 value</option>
-            <option value="percent_max">Percentage / current divided by max</option>
-          </select></label>
-        </div>
-        <p id="format-note" class="library-note"></p></details>
-        <label id="tile-action-label" for="tile-action">GAME CONTROL</label><select id="tile-action"></select>
-        <label id="hold-label" for="tile-hold">HOLD DURATION (MS, OPTIONAL)</label><input id="tile-hold" type="number" min="1" max="5000" placeholder="Press once">
-        <p id="action-note" class="library-note" hidden>A hold runs for the selected duration; releasing the screen does not cancel it. A command may still execute if its response is lost.</p>
-        <div id="status-settings" hidden>
-          <p class="library-note">Exact raw values, e.g. true, false or VEHICLE_MASTER_MODE_SCM. Unknown values keep their own text.</p>
-          <div id="status-rules"></div><button id="add-rule" type="button">ADD STATUS RULE</button>
-        </div>
-        <p id="tile-message" role="alert"></p>
-        <div class="toolbar-actions"><button type="submit" class="accent-button">APPLY TILE</button><button id="cancel-tile" type="button">CANCEL</button></div>
-      </form>
-    </dialog>
   </main>
   <script src="/assets/presentation.js"></script>
   <script src="/assets/triggers.js"></script>
   <script src="/assets/wake-lock.js"></script>
   <script src="/assets/focus.js"></script>
+  <script src="/assets/vendor/sortable.min.js"></script>
+  <script src="/assets/presets.js"></script>
+  <script src="/assets/editor-model.js"></script>
+  <script src="/assets/editor-dnd.js"></script>
+  <script src="/assets/editor-library.js"></script>
+  <script src="/assets/editor-inspector.js"></script>
   <script src="/assets/workspace.js"></script>
   <script src="/assets/device-identity.js"></script>
   <script src="/assets/app.js"></script>
