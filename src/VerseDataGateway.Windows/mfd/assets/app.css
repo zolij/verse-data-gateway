@@ -350,11 +350,10 @@ footer { display: flex; justify-content: space-between; gap: 15px; padding: 24px
   .editor-inspector { transform: translateY(105%); }
   #dashboard.inspector-open .editor-inspector { transform: none; }
   .editor-bar-row { gap: 6px; }
-  .profile-name { order: 2; flex: 1 0 100%; max-width: none; font-size: 17px; }
+  .profile-name { order: -1; flex: 1 0 100%; max-width: none; font-size: 17px; }
   .editor-bar-actions { margin-left: auto; gap: 4px; }
   .editor-bar-actions button { padding-inline: 10px; }
   .tool-text { display: none; }
-  .card-toolbar { top: -18px; right: 2px; }
   h1 { font-size: 16px; }
   .eyebrow { font-size: 8px; }
 }
