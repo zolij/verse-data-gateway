@@ -52,6 +52,7 @@ public sealed class MfdProfileTests : IDisposable
     [InlineData("mini", true)]
     [InlineData("compact", true)]
     [InlineData("large", true)]
+    [InlineData("full", true)]
     [InlineData("tiny", false)]
     public void TileSizesAcceptGridPresetsOnly(string size, bool valid)
     {
@@ -65,6 +66,23 @@ public sealed class MfdProfileTests : IDisposable
             if (valid) profile.Validate();
             else Assert.Throws<ArgumentException>(profile.Validate);
         }
+    }
+
+    [Fact]
+    public void CombinedCardLayoutRoundTripsAndRejectsInvalidValues()
+    {
+        var draft = Draft();
+        var value = draft.Pages[0].Tiles[0];
+        var combined = value with { Id = Guid.NewGuid(), Field = "", Label = "Flight", Widget = "combined",
+            Size = "full", Layout = "horizontal", Components = [value] };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [combined] }] });
+        var restored = new MfdProfileStore(root).Get(saved.Id)!.Pages[0].Tiles[0];
+        Assert.Equal("full", restored.Size);
+        Assert.Equal("horizontal", restored.Layout);
+        (draft with { Pages = [draft.Pages[0] with { Tiles = [combined with { Layout = "vertical" }] }] }).Validate();
+        foreach (var invalid in new[] { combined with { Layout = "diagonal" }, value with { Layout = "horizontal" },
+            combined with { Components = [value with { Layout = "horizontal" }] } })
+            Assert.Throws<ArgumentException>(() => (draft with { Pages = [draft.Pages[0] with { Tiles = [invalid] }] }).Validate());
     }
 
     [Fact]

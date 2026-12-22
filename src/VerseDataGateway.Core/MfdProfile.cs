@@ -28,6 +28,8 @@ public sealed record MfdTile
     public uint? HoldMs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MfdTile[]? Components { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Layout { get; init; }
 }
 
 public sealed record MfdPage
@@ -47,7 +49,7 @@ public sealed record MfdProfile
     public required string Name { get; init; }
     public required MfdPage[] Pages { get; init; }
 
-    public static IReadOnlyList<string> Sizes { get; } = Array.AsReadOnly(new[] { "mini", "compact", "normal", "wide", "large" });
+    public static IReadOnlyList<string> Sizes { get; } = Array.AsReadOnly(new[] { "mini", "compact", "normal", "wide", "large", "full" });
     public const int MaxProfiles = 32;
     public const int MaxPages = 16;
     public const int MaxTiles = 64;
@@ -98,12 +100,14 @@ public sealed record MfdProfile
                     if (component || tile.Field != "" || tile.Action is not null || tile.HoldMs is not null ||
                         tile.Format is not ("auto" or "number") || tile.Rules is null || tile.Rules.Length != 0 ||
                         !Sizes.Contains(tile.Size) || tile.Decimals is < 0 or > 6 ||
-                        tile.Components is null || tile.Components.Length is < 1 or > MaxComponents)
+                        tile.Components is null || tile.Components.Length is < 1 or > MaxComponents ||
+                        tile.Layout is not (null or "vertical" or "horizontal"))
                         throw new ArgumentException("Invalid combined tile.");
                     foreach (var child in tile.Components) ValidateTile(child, true);
                     return;
                 }
-                if (tile.Components is not null) throw new ArgumentException("Only combined tiles can contain components.");
+                if (tile.Components is not null || tile.Layout is not null)
+                    throw new ArgumentException("Only combined tiles can contain components or have a layout.");
                 var actionOnly = tile.Widget == "action";
                 if (tile.Action is null && tile.HoldMs is not null ||
                     tile.Action is not null && !MfdActions.ValidName(tile.Action) ||
