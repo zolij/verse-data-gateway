@@ -473,7 +473,10 @@ with 0–64 tiles; at most 32 profiles can be stored.
 Widgets are `value` or `status` for scalar fields, `list` for repeated fields,
 `action` for a standalone control, and `combined` for a card containing 1–16
 ordered `components`. A combined card has an empty `field`, no action or rules,
-and components use the same schema as individual non-combined tiles. Nested
+and components use the same schema as individual non-combined tiles. An optional
+`layout` of `vertical` or `horizontal` controls the arrangement of combined-card
+items; when omitted, the existing template-specific default applies. Horizontal
+items wrap on narrower displays. Other widgets cannot specify `layout`. Nested
 combined cards are not supported. Component IDs are unique within the profile.
 An action tile has an empty `field` and
 one `action` name; telemetry tiles cannot have an action. Optional `hold_ms`
@@ -483,7 +486,9 @@ Older gateway versions do not recognize combined cards and cannot open profiles
 containing them; export a backup before downgrading.
 Sizes are measured in cells of an 8-column grid (4 columns on narrow
 screens): `mini` (1×1), `compact` (2×1), `normal` (2×2), `wide` (4×2) or
-`large` (4×4), with responsive width clamping. Tiles flow in array order and
+`large` (4×4), `extra-wide` (6×2), or `full` (8×2). Extra-wide and full
+cards span all columns on narrow screens. Older gateway versions do not support
+`extra-wide`, `full` or `layout`; export a backup before downgrading. Tiles flow in array order and
 smaller tiles may fill earlier gaps. Decimal precision is 0–6; int64/uint64 wire strings are not
 converted to imprecise JavaScript numbers. A status tile can have at most 32
 rules: `{value, label, color}`. Values are exact raw scalar text (e.g. `false`

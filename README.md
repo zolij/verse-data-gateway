@@ -171,9 +171,10 @@ chosen layout is a draft until saved. For another display, open
 
 Use **Edit layout** to customize named pages. Search the library to add value
 tiles, status indicators, lists or controls; **Add instruments** jumps to it.
-Open a tile's edit menu to configure it or rearrange it using the move handle,
-arrow keys or Left/Right buttons. Configure labels, decimal precision and normal,
-wide or large tile sizes. Status indicators map exact raw values to your own
+Select a card to configure it, drag it to rearrange it, or use Alt+arrow keys.
+Configure labels, decimal precision and card sizes from mini to full width.
+Combined cards also offer vertical or wrapping horizontal item layouts.
+Status indicators map exact raw values to your own
 labels and a fixed color palette. No graphs or arbitrary formulas are included;
 measurement units are not inferred.
 

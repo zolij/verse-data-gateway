@@ -580,6 +580,30 @@ test("cards resize through the compact and mini sizes", async () => {
   assert.ok(card().classList.contains("size-large"));
 });
 
+test("combined cards can use the full width and a wrapping horizontal layout", async () => {
+  const view = await fixture({ mappedAction: true, combined: true });
+  await view.element("edit-profile").click();
+  view.element("custom-cards").children[0].click();
+  control(view, "size-extra-wide").click();
+  assert.ok(view.element("custom-cards").children[0].classList.contains("size-extra-wide"));
+  control(view, "size-full").click();
+  const layout = control(view, "layout");
+  layout.value = "horizontal";
+  layout.listeners.get("change")();
+  let card = view.element("custom-cards").children[0];
+  assert.ok(card.classList.contains("size-full"));
+  assert.ok(card.children[1].classList.contains("layout-horizontal"));
+  view.element("undo-edit").click();
+  assert.ok(!view.element("custom-cards").children[0].children[1].classList.contains("layout-horizontal"));
+  view.element("redo-edit").click();
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].size, "full");
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].layout, "horizontal");
+  card = view.element("custom-cards").children[0];
+  assert.ok(card.classList.contains("size-full"));
+  assert.ok(card.children[1].classList.contains("layout-horizontal"));
+});
+
 test("pages can be added, reordered and deleted with an undo toast", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
@@ -1074,7 +1098,7 @@ test("action-only combined cards retain unknown-outcome feedback after a refresh
 
 test("import rejects invalid tile properties before sending them to the PC", async () => {
   const view = await fixture();
-  for (const extra of [{ action: "v_lights" }, { unexpected: true }]) {
+  for (const extra of [{ action: "v_lights" }, { unexpected: true }, { layout: "horizontal" }]) {
     const data = profile(1);
     data.pages[0].id = "bb2351a5-6dca-41be-a2e4-e7a33bb93503";
     data.pages[1].id = "f1fc4de5-0b85-459b-9a7c-020da373a053";
@@ -1086,6 +1110,26 @@ test("import rejects invalid tile properties before sending them to the PC", asy
     await new Promise(resolve => setImmediate(resolve));
     assert.match(view.element("workspace-message").textContent, /Invalid tile settings/);
   }
+});
+
+test("import accepts horizontal full-width combined cards and rejects invalid layouts", async () => {
+  const view = await fixture();
+  const data = profile(1);
+  data.pages[0].id = "bb2351a5-6dca-41be-a2e4-e7a33bb93503";
+  data.pages[1].id = "f1fc4de5-0b85-459b-9a7c-020da373a053";
+  data.pages[0].tiles = [{ id: "cf08801a-1e07-4d0d-b84a-b5cf0e616323", field: "", label: "Flight",
+    widget: "combined", size: "full", layout: "diagonal", decimals: 2, format: "auto", rules: [],
+    components: [extraValue(1, "Speed")] }];
+  const submit = async () => {
+    view.element("import-file").listeners.get("change")({ target: { files: [{ size: 100, text: async () => JSON.stringify(data) }] } });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await submit();
+  assert.match(view.element("workspace-message").textContent, /Invalid tile settings/);
+  data.pages[0].tiles[0].layout = "horizontal";
+  await submit();
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].layout, "horizontal");
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].size, "full");
 });
 
 test("the only saved profile is selected automatically when there is no saved preference", async () => {

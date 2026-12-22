@@ -52,6 +52,7 @@ public sealed class MfdProfileTests : IDisposable
     [InlineData("mini", true)]
     [InlineData("compact", true)]
     [InlineData("large", true)]
+    [InlineData("extra-wide", true)]
     [InlineData("full", true)]
     [InlineData("tiny", false)]
     public void TileSizesAcceptGridPresetsOnly(string size, bool valid)
@@ -83,6 +84,24 @@ public sealed class MfdProfileTests : IDisposable
         foreach (var invalid in new[] { combined with { Layout = "diagonal" }, value with { Layout = "horizontal" },
             combined with { Components = [value with { Layout = "horizontal" }] } })
             Assert.Throws<ArgumentException>(() => (draft with { Pages = [draft.Pages[0] with { Tiles = [invalid] }] }).Validate());
+    }
+
+    [Fact]
+    public void MigrationDoesNotRewriteTemplateWithCustomLayout()
+    {
+        var draft = Draft();
+        var value = new MfdTile { Id = Guid.NewGuid(), Field = "vehicle.state.lights_enabled",
+            Label = "Vehicle lights", Widget = "value", Size = "normal" };
+        var actions = new[] { "v_lights", "v_lights_on", "v_lights_off" }.Select((action, index) =>
+            new MfdTile { Id = Guid.NewGuid(), Field = "", Label = new[] { "Lights", "Lights On", "Lights Off" }[index],
+                Widget = "action", Size = "normal", Action = action });
+        var tile = new MfdTile { Id = Guid.NewGuid(), Field = "", Label = "Vehicle lights",
+            Widget = "combined", Size = "wide", Layout = "horizontal", Components = [value, .. actions] };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [tile] }] });
+        var restored = new MfdProfileStore(root).Get(saved.Id)!;
+        Assert.Equal(saved.Revision, restored.Revision);
+        Assert.Equal("horizontal", restored.Pages[0].Tiles[0].Layout);
+        Assert.Equal(4, restored.Pages[0].Tiles[0].Components!.Length);
     }
 
     [Fact]

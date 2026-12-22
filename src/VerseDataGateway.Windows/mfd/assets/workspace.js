@@ -232,6 +232,7 @@ const MfdWorkspace = (() => {
         card.classList.add("combined-card");
         card.append(node("span", "instrument-label", tile.label));
         const components = node("div", "combined-components");
+        if (tile.layout) components.classList.add("layout-" + tile.layout);
         const kind = groupKind(tile);
         if (kind === "power" && !draft) {
           components.classList.add("power-components");
@@ -937,7 +938,7 @@ const MfdWorkspace = (() => {
       ids.add(id.toLowerCase());
     };
     function validateTile(tile, component = false) {
-        if (!keys(tile, ["id", "field", "label", "widget", "size", "decimals", "format", "rules", "action", "hold_ms", "components"]) ||
+        if (!keys(tile, ["id", "field", "label", "widget", "size", "decimals", "format", "rules", "action", "hold_ms", "components", "layout"]) ||
             !(["action", "combined"].includes(tile.widget) ? tile.field === "" : text(tile.field, 1024)) || !text(tile.label, 80) ||
             !["value", "status", "list", "action", "combined"].includes(tile.widget) || !model.sizes.includes(tile.size) ||
             !["auto", "number", "percent_fraction", "percent", "percent_max"].includes(tile.format === undefined ? "auto" : tile.format) ||
@@ -949,6 +950,7 @@ const MfdWorkspace = (() => {
             ["action", "combined"].includes(tile.widget) && tile.format !== undefined && !["auto", "number"].includes(tile.format) ||
             tile.widget === "combined" && (component || !Array.isArray(tile.components) || !tile.components.length || tile.components.length > limits.components) ||
             tile.widget !== "combined" && tile.components !== undefined ||
+            tile.layout !== undefined && (tile.widget !== "combined" || !["vertical", "horizontal"].includes(tile.layout)) ||
             tile.hold_ms !== undefined && (!tile.action || !Number.isInteger(tile.hold_ms) || tile.hold_ms < 1 || tile.hold_ms > 5000))
           throw new Error("Invalid tile settings.");
         identity(tile.id);

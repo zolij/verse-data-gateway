@@ -177,7 +177,7 @@ const MfdEditorInspector = (() => {
       const element = node("span", "size-glyph");
       element.setAttribute("aria-hidden", "true");
       for (let row = 0; row < 4; row++)
-        for (let column = 0; column < 4; column++)
+        for (let column = 0; column < 8; column++)
           element.append(node("i", row < rows && column < columns ? "on" : ""));
       return element;
     }
@@ -261,6 +261,12 @@ const MfdEditorInspector = (() => {
       fieldset.append(node("span", "kind-badge", kinds[tile.widget] ?? tile.widget.toUpperCase()), labelled("LABEL", name));
       if (!parent) fieldset.append(sizes(tile, id));
       if (tile.widget === "combined") {
+        const layout = select("layout", [["", "Default"], ["vertical", "Vertical"], ["horizontal", "Horizontal / wrap"]],
+          tile.layout ?? "", value => change(id, item => {
+            if (value) item.layout = value;
+            else delete item.layout;
+          }));
+        fieldset.append(labelled("ITEM LAYOUT", layout));
         const items = node("ul", "component-list");
         for (const component of tile.components) {
           const entry = node("li");

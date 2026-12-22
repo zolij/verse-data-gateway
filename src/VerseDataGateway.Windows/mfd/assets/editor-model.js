@@ -2,9 +2,9 @@
 
 // Pure draft operations for the layout editor. Positions are list indexes: a page's tile order is its layout.
 const MfdEditorModel = (() => {
-  const sizes = ["mini", "compact", "normal", "wide", "large"];
-  const sizeNames = { mini: "Mini", compact: "Compact", normal: "Normal", wide: "Wide", large: "Large" };
-  const cells = { mini: [1, 1], compact: [2, 1], normal: [2, 2], wide: [4, 2], large: [4, 4] };
+  const sizes = ["mini", "compact", "normal", "wide", "large", "extra-wide", "full"];
+  const sizeNames = { mini: "Mini", compact: "Compact", normal: "Normal", wide: "Wide", large: "Large", "extra-wide": "Extra wide", full: "Full" };
+  const cells = { mini: [1, 1], compact: [2, 1], normal: [2, 2], wide: [4, 2], large: [4, 4], "extra-wide": [6, 2], full: [8, 2] };
   const limits = { pages: 16, tiles: 64, components: 16 };
   const clone = value => JSON.parse(JSON.stringify(value));
   const clamp = (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum);

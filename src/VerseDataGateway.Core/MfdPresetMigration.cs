@@ -8,7 +8,7 @@ internal static class MfdPresetMigration
 
     internal static MfdTile Convert(MfdTile tile)
     {
-        if (tile.Widget != "combined" || tile.Components is null || tile.Size != "wide" ||
+        if (tile.Widget != "combined" || tile.Components is null || tile.Size != "wide" || tile.Layout is not null ||
             tile.Decimals != 2 || tile.Format != "auto" || tile.Rules.Length != 0) return tile;
         var (field, allowed, label, fields, actions) = tile.Label switch
         {

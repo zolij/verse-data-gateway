@@ -92,7 +92,9 @@ test("resizes through the preset sizes", () => {
   assert.throws(() => model.resize(page, "a", "huge"), /Unknown/);
   assert.equal(model.step("mini", -1), "mini");
   assert.equal(model.step("mini", 1), "compact");
-  assert.equal(model.step("large", 1), "large");
+  assert.equal(model.step("large", 1), "extra-wide");
+  assert.equal(model.step("extra-wide", 1), "full");
+  assert.equal(model.step("full", 1), "full");
 });
 
 test("pages can be added, duplicated, reordered and removed", () => {

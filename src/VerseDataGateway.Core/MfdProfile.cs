@@ -49,7 +49,7 @@ public sealed record MfdProfile
     public required string Name { get; init; }
     public required MfdPage[] Pages { get; init; }
 
-    public static IReadOnlyList<string> Sizes { get; } = Array.AsReadOnly(new[] { "mini", "compact", "normal", "wide", "large", "full" });
+    public static IReadOnlyList<string> Sizes { get; } = Array.AsReadOnly(new[] { "mini", "compact", "normal", "wide", "large", "extra-wide", "full" });
     public const int MaxProfiles = 32;
     public const int MaxPages = 16;
     public const int MaxTiles = 64;
