@@ -209,8 +209,8 @@ body.focus-mode { background: #10181b; }
 .instrument.size-mini .instrument-value, .instrument.size-mini[data-state] .instrument-value,
 .instrument.size-compact .instrument-value, .instrument.size-compact[data-state] .instrument-value { overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; }
 .instrument.size-mini .instrument-value, .instrument.size-mini[data-state] .instrument-value { font-size: clamp(14px, 1.3vw, 18px); }
-.instrument.size-mini > .instrument-meta { display: none; }
 .size-mini .instrument-meta, .size-compact .instrument-meta { font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.instrument.size-mini > .instrument-meta[data-detail="warning"] { overflow-wrap: anywhere; white-space: normal; }
 .size-mini .game-action, .size-compact .game-action { margin-top: 4px; min-height: 36px; padding: 4px 6px; font-size: 11px; }
 .size-mini.combined-card, .size-compact.combined-card { gap: 4px; }
 .size-mini .combined-component .instrument-value, .size-compact .combined-component .instrument-value { font-size: 15px; }
@@ -376,8 +376,8 @@ footer { display: flex; justify-content: space-between; gap: 15px; padding: 24px
   .workspace-body.editing, .workspace-body.editing.library-open { grid-template-columns: minmax(0, 1fr); }
   .editor-panel { position: fixed; z-index: 12; top: 0; bottom: 0; width: min(360px, 88vw); max-height: none; border-radius: 0; box-shadow: 0 0 40px #000c; transition: transform .2s ease-out; }
   .editor-library { left: 0; }
-  .editor-inspector { right: 0; transform: translateX(105%); }
-  #dashboard.inspector-open .editor-inspector { transform: none; }
+  .editor-inspector { right: 0; visibility: hidden; transform: translateX(105%); }
+  #dashboard.inspector-open .editor-inspector { visibility: visible; transform: none; }
   .panel-close, .page-settings-toggle { display: inline-flex; }
   .editor-hint { display: none; }
 }

@@ -114,6 +114,9 @@ const MfdWorkspace = (() => {
     $("import-profile").disabled = busy || editing || summaries.length >= limits.profiles;
     $("add-page").disabled = $("duplicate-page").disabled = busy || (draft?.pages.length ?? 0) >= limits.pages;
     $("delete-page").disabled = busy || (draft?.pages.length ?? 0) <= 1;
+    const pageIndex = draft?.pages.findIndex(item => item.id === pageId) ?? -1;
+    $("move-page-left").disabled = busy || pageIndex <= 0;
+    $("move-page-right").disabled = busy || pageIndex < 0 || pageIndex >= draft.pages.length - 1;
     $("undo-edit").disabled = busy || !editing || !editHistory.canUndo;
     $("redo-edit").disabled = busy || !editing || !editHistory.canRedo;
     $("draft-state").textContent = editHistory.canUndo ? "UNSAVED CHANGES" : saved ? "NO CHANGES" : "NEW / NOT SAVED";
@@ -532,10 +535,16 @@ const MfdWorkspace = (() => {
         const action = actions.find(item => item.action_name === tile.action);
         const binding = !draft && toggleBinding(parent, tile);
         const state = binding && toggleState(binding, snapshot, selected, online, elapsed);
+        const gear = tile.action === "v_toggle_landing_system" &&
+          parent?.components.some(item => item.field === "vehicle.state.flight.state.gear")
+          ? snapshot?.fields?.["vehicle.state.flight.state.gear"]?.value : null;
+        const gearTransition = gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" ||
+          gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING";
         const reason = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
           !action.enabled ? "Enable the matching field on the PC" :
           tile.hold_ms != null && !action.holdable ? "This action no longer supports holding" :
           state?.reason ? state.reason :
+          gearTransition ? "Landing gear is in transition" :
           busy || actionPending.has(tile.id) ? "Control busy" : "";
         actionButton.disabled = !!reason;
         actionButton.title = reason || (actionButton.classList.contains("state-toggle") ? actionButton.getAttribute("aria-label") : "");
@@ -1233,6 +1242,12 @@ const MfdWorkspace = (() => {
       pageId = model.duplicatePage(draft, pageId, uuid).id;
       selection = null;
     }, { message: "Page duplicated. Its triggers stay on the original page." }));
+    for (const [id, delta] of [["move-page-left", -1], ["move-page-right", 1]])
+      $(id).addEventListener("click", () => edit(() => {
+        const index = draft.pages.findIndex(item => item.id === pageId);
+        if (index >= 0 && index + delta >= 0 && index + delta < draft.pages.length)
+          model.movePage(draft, index, index + delta);
+      }, { message: "Page moved." }));
     $("delete-page").addEventListener("click", () => {
       const name = page()?.name;
       edit(() => {
@@ -1264,6 +1279,7 @@ const MfdWorkspace = (() => {
     $("inspector-close").addEventListener("click", () => {
       inspectorOpen = false;
       controls();
+      $("page-settings-toggle").focus();
     });
     $("field-search").addEventListener("input", renderLibrary);
     for (const button of $("library-tabs").children)

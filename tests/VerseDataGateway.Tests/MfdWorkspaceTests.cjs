@@ -623,6 +623,23 @@ test("pages can be added, reordered and deleted with an undo toast", async () =>
   assert.deepEqual(view.savedBodies[0].pages.map(item => item.name), ["Page 3", "Flight", "Crew"]);
 });
 
+test("page move buttons reorder the selected page and support undo", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  const nav = view.element("page-navigation");
+  assert.equal(view.element("move-page-left").disabled, true);
+  assert.equal(view.element("move-page-right").disabled, false);
+  view.element("move-page-right").click();
+  assert.match(nav.children[1].textContent, /Flight/);
+  assert.equal(view.element("move-page-right").disabled, true);
+  assert.equal(view.element("move-page-left").disabled, false);
+  view.element("undo-edit").click();
+  assert.match(nav.children[0].textContent, /Flight/);
+  view.element("redo-edit").click();
+  view.element("move-page-left").click();
+  assert.match(nav.children[0].textContent, /Flight/);
+});
+
 test("the lights template includes the observed field and controls even if unselected", async () => {
   const view = await fixture({ withAction: true, gameUnavailable: true });
   await view.element("edit-profile").click();
@@ -909,6 +926,31 @@ test("landing gear toggle disables during deployment and retraction", async () =
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(button.disabled, true);
   assert.equal(button.dataset.observed, "unknown");
+});
+
+test("landing gear interlock remains active when a combined card has multiple controls", async () => {
+  const path = "vehicle.state.flight.state.gear";
+  const base = { size: "normal", decimals: 2, format: "auto", rules: [] };
+  const view = await fixture({ mappedAction: true, extraTiles: [{
+    ...base, id: "gear-group", field: "", label: "Gear and lights", widget: "combined", size: "wide", components: [
+      { ...base, id: "gear-value", field: path, label: "Gear", widget: "value" },
+      { ...base, id: "gear-toggle", field: "", label: "Gear toggle", widget: "action", action: "v_toggle_landing_system" },
+      { ...base, id: "lights-toggle", field: "", label: "Lights", widget: "action", action: "v_lights" }
+    ]
+  }] });
+  view.setActions(["v_toggle_landing_system", "v_lights"].map(action_name =>
+    ({ action_name, category: "test", enabled: true, holdable: false })));
+  await view.poll();
+  const controls = view.element("custom-cards").children[1].children[1].children;
+  const gearButton = controls[1].children[0], lightsButton = controls[2].children[0];
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: "", age_ms: 0, last_known: false } } };
+  for (const [state, disabled] of [["RETRACTED", false], ["DEPLOYING", true], ["RETRACTING", true], ["DEPLOYED", false]]) {
+    snapshot.fields[path].value = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_" + state;
+    view.workspace.paint(snapshot, true, 0, () => "");
+    assert.equal(gearButton.disabled, disabled, state);
+    assert.equal(lightsButton.disabled, false);
+    if (disabled) assert.match(gearButton.title, /transition/i);
+  }
 });
 
 test("advanced HUD shows both independent SDK fields without mirroring its control", async () => {

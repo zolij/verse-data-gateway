@@ -176,6 +176,7 @@ rewrite saved profiles.
 Use **Edit layout** to customize named pages. Search the library to add value
 tiles, status indicators, lists or controls; **Add instruments** jumps to it.
 Select a card to configure it, drag it to rearrange it, or use Alt+arrow keys.
+Reorder pages by dragging their tabs or using the move buttons in page settings.
 Configure labels, decimal precision and card sizes from mini to full width.
 Combined cards also offer vertical or wrapping horizontal item layouts.
 Status indicators map exact raw values to your own
