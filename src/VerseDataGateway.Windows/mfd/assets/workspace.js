@@ -224,6 +224,19 @@ const MfdWorkspace = (() => {
     if (libraryOpen) dnd.bindLibrary(lists);
   }
 
+  function toggleFields(parent, action) {
+    if (!parent || !action || action.widget !== "action") return null;
+    if (action.action === "v_lights" && parent.components.length === 2 &&
+        parent.components.some(item => item.widget === "value" && item.field === "vehicle.state.lights_enabled"))
+      return ["vehicle.state.lights_enabled"];
+    if (groupKind(parent) !== "power") return null;
+    return {
+      v_power_toggle_weapons: [powerFields[0][0]],
+      v_power_toggle_shields: [powerFields[1][0], powerFields[2][0]],
+      v_power_toggle_thrusters: [powerFields[3][0]]
+    }[action.action] ?? null;
+  }
+
   function renderCard(tile, parent = null) {
       const card = node(parent ? "div" : "article", parent ? "combined-component" : "instrument size-" + tile.size);
       card.dataset.tileId = tile.id;
@@ -234,6 +247,8 @@ const MfdWorkspace = (() => {
         const components = node("div", "combined-components");
         if (tile.layout) components.classList.add("layout-" + tile.layout);
         const kind = groupKind(tile);
+        if (!draft && tile.components.some(item => toggleFields(tile, item)) && kind !== "power")
+          components.classList.add("state-control");
         if (kind === "power" && !draft) {
           components.classList.add("power-components");
           for (const [title, fields, action] of [
@@ -241,7 +256,7 @@ const MfdWorkspace = (() => {
             ["Shields", [powerFields[1][0], powerFields[2][0]], "v_power_toggle_shields"],
             ["Engines", [powerFields[3][0]], "v_power_toggle_thrusters"]
           ]) {
-            const row = node("section", "power-row");
+            const row = node("section", "power-row state-control");
             row.append(node("span", "instrument-label", title));
             const values = node("div", "power-values");
             for (const field of fields) {
@@ -273,6 +288,7 @@ const MfdWorkspace = (() => {
       }
       const compactAction = !!parent && tile.widget === "action";
       const value = compactAction ? null : node(tile.widget === "list" ? "div" : "strong", "instrument-value", "Unknown");
+      if (value) value.id = "instrument-value-" + tile.id;
       const meta = node("span", "instrument-meta", "Waiting for telemetry");
       if (!compactAction) {
         if (!parent || draft || tile.label.trim().toLowerCase() !== parent.label.trim().toLowerCase())
@@ -297,6 +313,13 @@ const MfdWorkspace = (() => {
           actionButton.setAttribute("aria-label", (buttonLabel === tile.label ? tile.label : buttonLabel + " / " + tile.label) +
             (tile.hold_ms != null ? ", hold " + tile.hold_ms + " milliseconds" : ""));
           actionButton.setAttribute("aria-describedby", meta.id + " combined-summary-" + parent.id);
+          const fields = !draft && toggleFields(parent, tile);
+          if (fields) {
+            actionButton.classList.add("state-toggle");
+            actionButton.dataset.observed = "unknown";
+            const observed = parent.components.find(item => item.field === fields[0]);
+            actionButton.setAttribute("aria-describedby", "instrument-value-" + observed.id + " " + meta.id + " combined-summary-" + parent.id);
+          }
         }
         feedback = node("span", "game-action-result");
         feedback.setAttribute("role", "status");
@@ -409,12 +432,13 @@ const MfdWorkspace = (() => {
           ? snapshot?.fields?.["vehicle.state.flight.state.gear"]?.value : null;
         const transitioning = gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" ||
           gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING";
-        actionButton.title = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
+        const reason = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
           !action.enabled ? "Enable the matching field on the PC" :
           tile.hold_ms != null && !action.holdable ? "This action no longer supports holding" :
           transitioning ? "Landing gear is in transition" :
           busy || actionPending.has(tile.id) ? "Control busy" : "";
-        actionButton.disabled = !!actionButton.title;
+        actionButton.disabled = !!reason;
+        actionButton.title = reason || (actionButton.classList.contains("state-toggle") ? actionButton.getAttribute("aria-label") : "");
         const message = actionPending.has(tile.id) ? "SENDING" : actionFeedback.get(tile.id) ?? "";
         if (feedback.textContent !== message) feedback.textContent = message;
         feedback.dataset.detail = message === "SENDING" || message === "ACCEPTED / CHECK GAME STATE" ? "routine" : "warning";
@@ -539,6 +563,18 @@ const MfdWorkspace = (() => {
               ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
           modeEntry.card.dataset.state = "unavailable";
           modeEntry.meta.dataset.detail = "warning";
+        }
+      }
+      if (!draft) {
+        for (const action of tile.components.filter(item => item.widget === "action")) {
+          const fields = toggleFields(tile, action);
+          if (!fields) continue;
+          const entries = fields.map(field => cards.get(tile.components.find(item => item.field === field).id));
+          const values = fields.map(field => snapshot?.fields?.[field]?.value);
+          const observed = entries.every(entry => entry?.card.dataset.state === "live") && values.every(value => typeof value === "boolean")
+            ? values.every(value => value === values[0]) ? values[0] ? "on" : "off" : "mixed"
+            : "unknown";
+          cards.get(action.id).actionButton.dataset.observed = observed;
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");

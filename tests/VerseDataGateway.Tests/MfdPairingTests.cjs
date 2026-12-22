@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(
   path.join(__dirname, "../../src/VerseDataGateway.Windows/mfd/assets/app.js"), "utf8");
 
-function pairingFixture() {
+function pairingFixture(savedDiagnostics = null) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -32,6 +32,7 @@ function pairingFixture() {
     return elements.get(id);
   };
   const values = new Map([["mfd-session-token", "revoked-token"]]);
+  if (savedDiagnostics !== null) values.set("mfd-diagnostics", savedDiagnostics);
   const requests = [];
   const sockets = [];
   let resolveResponse;
@@ -91,6 +92,9 @@ test("diagnostics are opt-in and the preference is remembered", () => {
   assert.equal(button.attributes["aria-pressed"], "true");
   assert.equal(view.element("dashboard").classList.contains("show-diagnostics"), true);
   assert.equal(view.values.get("mfd-diagnostics"), "on");
+  const restored = pairingFixture(view.values.get("mfd-diagnostics"));
+  assert.equal(restored.element("dashboard").classList.contains("show-diagnostics"), true);
+  assert.equal(restored.element("diagnostics-toggle").attributes["aria-pressed"], "true");
   button.listeners.click();
   assert.equal(view.values.get("mfd-diagnostics"), "off");
 });

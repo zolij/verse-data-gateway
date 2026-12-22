@@ -234,6 +234,9 @@ are shown as unavailable, with the reason. System Power shows weapon, shield and
 with three separate toggles. The shield state combines generator and emitter:
 both on is On, both off is Off, and differing values are Mixed. Both fields
 must be selected and received; stale or last-known data is marked accordingly.
+The lights and system-power switches reflect received telemetry, not command
+acceptance. A dashed switch means the current state is unknown; a centered
+shield switch means the two shield power states differ.
 
 Some actions can be held for a configured 1–5000 ms; the request runs for that
 duration, not until the screen is released. Editing never triggers controls.

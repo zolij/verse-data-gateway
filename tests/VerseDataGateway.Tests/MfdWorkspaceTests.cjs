@@ -938,6 +938,8 @@ test("system power combines shield states and provides three independent toggles
   const snapshot = { selected_fields: paths, fields: Object.fromEntries(paths.map((path, index) =>
     [path, { value: index !== 2, age_ms: 0, last_known: false }])) };
   const [shield, emitter] = shields.children[1].children;
+  const shieldToggle = shields.children[2].children[0];
+  assert.ok(shieldToggle.classList.contains("state-toggle"));
   assert.equal(emitter.hidden, true);
   for (const [generator, emitterValue, expected] of [[true, true, "On"], [false, false, "Off"], [true, false, "Mixed"], [false, true, "Mixed"]]) {
     snapshot.fields[paths[1]].value = generator;
@@ -945,11 +947,13 @@ test("system power combines shield states and provides three independent toggles
     view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
     assert.equal(shield.children[1].textContent, expected);
     assert.equal(shield.dataset.state, "live");
+    assert.equal(shieldToggle.dataset.observed, expected.toLowerCase());
   }
   snapshot.fields[paths[1]].age_ms = 1900;
   snapshot.fields[paths[2]].age_ms = 100;
   view.workspace.paint(snapshot, true, 100, age => `${age} ms`);
   assert.equal(shield.dataset.state, "stale");
+  assert.equal(shieldToggle.dataset.observed, "unknown");
   assert.equal(shield.children[2].textContent, "STALE / 2000 ms");
   snapshot.fields[paths[1]].age_ms = 0;
   snapshot.fields[paths[2]].last_known = true;
@@ -1003,16 +1007,30 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
   const value = group.children[1].children[0].children[0];
+  const toggle = group.children[1].children[1].children[0];
+  assert.ok(group.children[1].classList.contains("state-control"));
+  assert.ok(toggle.classList.contains("state-toggle"));
+  assert.match(toggle.getAttribute("aria-describedby"), new RegExp(value.id));
   const path = "vehicle.state.lights_enabled";
   const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(value.textContent, "On");
+  assert.equal(toggle.dataset.observed, "on");
   snapshot.fields[path].value = false;
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(value.textContent, "Off");
+  assert.equal(toggle.dataset.observed, "off");
   snapshot.fields[path].value = null;
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(value.textContent, "Unknown");
+  assert.equal(toggle.dataset.observed, "unknown");
+  snapshot.fields[path].value = true;
+  snapshot.fields[path].age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(toggle.dataset.observed, "unknown");
+  snapshot.fields[path].age_ms = 0;
+  view.workspace.paint(snapshot, false, 0, () => "");
+  assert.equal(toggle.dataset.observed, "unknown");
   await view.element("edit-profile").click();
   view.element("custom-cards").children[1].children[1].children[0].click();
   control(view, "format").value = "number";
@@ -1022,6 +1040,33 @@ test("built-in boolean states remain distinct from unavailable values", async ()
   snapshot.fields[path].value = true;
   view.workspace.paint(snapshot, true, 0, () => "");
   assert.equal(view.element("custom-cards").children[1].children[1].children[0].children[0].textContent, "Yes");
+});
+
+test("the lights switch follows telemetry, not command acceptance", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  addTemplate(view, "Vehicle lights");
+  await view.element("save-profile").click();
+  view.setActions([{ action_name: "v_lights", category: "lights", enabled: true, holdable: false, fields: [] }]);
+  await view.poll();
+  const toggle = view.element("custom-cards").children[1].children[1].children[1].children[0];
+  const path = "vehicle.state.lights_enabled";
+  const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(toggle.disabled, false);
+  const blocked = view.blockNextAction(false);
+  const pending = toggle.click();
+  await blocked.waiting;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(toggle.dataset.observed, "on");
+  blocked.release();
+  await pending;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(toggle.dataset.observed, "on");
+  snapshot.fields[path].value = false;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(toggle.dataset.observed, "off");
+  assert.equal(view.actionRequests[0].action_name, "v_lights");
 });
 
 test("coupled flight describes both SDK flight modes without treating unknown as decoupled", async () => {
@@ -1045,6 +1090,7 @@ test("combined controls and telemetry update independently", async () => {
   const view = await fixture({ mappedAction: true, combined: true });
   const group = view.element("custom-cards").children[0];
   const [value, action] = group.children[1].children;
+  assert.equal(action.children[0].classList.contains("state-toggle"), false);
   const snapshot = {
     selected_fields: ["vehicle.state.power.shield_generators"],
     fields: { "vehicle.state.power.shield_generators": { value: true, age_ms: 0, last_known: false } }
