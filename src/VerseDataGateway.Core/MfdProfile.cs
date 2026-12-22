@@ -131,8 +131,9 @@ public sealed record MfdProfile
                 }
                 if (!Sizes.Contains(tile.Size) || tile.Decimals is < 0 or > 6)
                     throw new ArgumentException("Invalid tile size or decimal precision.");
-                if (tile.Format is not ("auto" or "number" or "percent_fraction" or "percent" or "percent_max") ||
+                if (tile.Format is not ("auto" or "number" or "speed_kmh" or "percent_fraction" or "percent" or "percent_max") ||
                     tile.Format is not ("auto" or "number") && (field is null || !MfdFieldFormats.IsNumeric(field)) ||
+                    tile.Format == "speed_kmh" && tile.Field != "vehicle.state.flight.instruments.speed" ||
                     tile.Format == "percent_max" && (field is null || field.Repeated || MfdFieldFormats.MaximumField(field) is null))
                     throw new ArgumentException("Display format is incompatible with the telemetry field.");
                 if (tile.Rules is null || tile.Rules.Length > 32 || tile.Widget != "status" && tile.Rules.Length != 0)

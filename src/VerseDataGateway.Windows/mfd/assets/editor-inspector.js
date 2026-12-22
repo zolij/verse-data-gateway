@@ -6,6 +6,7 @@ const MfdEditorInspector = (() => {
   const formats = [
     ["auto", "Automatic / field meaning"],
     ["number", "Raw value / no percentage"],
+    ["speed_kmh", "Speed / m/s to km/h"],
     ["percent_fraction", "Percentage / 0-1 ratio"],
     ["percent", "Percentage / 0-100 value"],
     ["percent_max", "Percentage / current divided by max"]
@@ -76,7 +77,8 @@ const MfdEditorInspector = (() => {
         if (next?.repeated) item.widget = "list";
         else if (next && item.widget === "list") item.widget = "value";
         if (next && item.format && !["auto", "number"].includes(item.format) &&
-            (!next.numeric || item.format === "percent_max" && !next.maximum_field)) item.format = "auto";
+            (!next.numeric || item.format === "percent_max" && !next.maximum_field ||
+              item.format === "speed_kmh" && path !== "vehicle.state.flight.instruments.speed")) item.format = "auto";
         if (item.widget !== "status") item.rules = [];
       }));
       const repeated = field?.repeated ?? tile.widget === "list";
@@ -85,8 +87,9 @@ const MfdEditorInspector = (() => {
         item.widget = widget;
         if (widget !== "status") item.rules = [];
       }));
-      const formatSelect = select("format", formats.map(([value, text]) => [value, text, !!field && (
-        !["auto", "number"].includes(value) && !field.numeric || value === "percent_max" && !field.maximum_field)]),
+      const formatSelect = select("format", formats.map(([value, text]) => [value, text,
+        value === "speed_kmh" && tile.field !== "vehicle.state.flight.instruments.speed" || !!field && (
+          !["auto", "number"].includes(value) && !field.numeric || value === "percent_max" && !field.maximum_field)]),
       tile.format ?? "auto", format => change(id, item => { item.format = format; }));
       const decimals = control(node("input"), "decimals");
       decimals.type = "number";
@@ -103,6 +106,7 @@ const MfdEditorInspector = (() => {
         ? "Percentage needs a positive, matching " + (field?.maximum_field ?? "maximum field") + ". Enable that field in PC settings too."
         : mode === "percent_fraction" ? "A raw value of 0.75 is displayed as 75%."
         : mode === "percent" ? "A raw value of 75 is displayed as 75%."
+        : mode === "speed_kmh" ? "Speed from the game is converted from m/s to km/h."
         : mode === "timestamp_utc" ? "Unix milliseconds are displayed as a date and time in UTC."
         : "Values are displayed without percentage scaling. Status rules always match raw values.");
       const row = node("div", "field-row");

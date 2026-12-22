@@ -512,7 +512,9 @@ repeated field, without inferring relationships between separate field arrays.
 The optional tile `format` defaults to `auto`, including when reading older
 profiles/imports. Supported values are `auto`, `number` (raw override),
 `percent_fraction` (0–1 ratio), `percent` (0–100 value) and `percent_max`
-(`current / max`, for non-repeated gauges only). Explicit percentage formats
+(`current / max`, for non-repeated gauges only), plus `speed_kmh` for
+`vehicle.state.flight.instruments.speed` (m/s multiplied by 3.6, displayed
+with a km/h suffix). Explicit percentage formats
 require a supported numeric field. The selected decimal precision applies
 to the displayed percentage, not the raw fraction.
 
@@ -529,6 +531,10 @@ Automatic field formats are:
 | `actor.vitals.health.current`, `actor.vitals.oxygen.current`, `actor.vitals.hunger.current`, `actor.vitals.thirst.current` | Current divided by the corresponding `.max` |
 | `header.game_time_unix_ms`, `game.debug.universe_time_unix_ms`, `actor.state.tracked_contract.details.ends_at_unix_ms` | Unix milliseconds displayed in UTC |
 | Other fields, including temperature | Raw values |
+
+New Flight instruments templates explicitly use `speed_kmh`; new Thruster
+boost templates explicitly use `number` for output and reserves, as in the
+SDK viewer. Existing profiles retain their formats.
 
 UTC timestamps are converted only when the integer is exactly representable and
 within the JavaScript date range; otherwise they display as unavailable. The

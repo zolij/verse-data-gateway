@@ -52,6 +52,17 @@ test("raw override preserves numbers, large integer strings, booleans and enum l
   assert.equal(presentation.format("GAME_STATE_IN_GAME", 2, "number", null, "enum"), "In Game");
 });
 
+test("speed format converts m/s to km/h without changing raw values", () => {
+  assert.equal(presentation.format(215, 1, "speed_kmh"), "774.0 km/h");
+  assert.equal(presentation.format(0, 1, "speed_kmh"), "0.0 km/h");
+  assert.equal(presentation.format(-1.25, 2, "speed_kmh"), "-4.50 km/h");
+  assert.equal(presentation.format(215, 2, "number"), "215");
+  assert.equal(presentation.format(null, 1, "speed_kmh"), "Unknown");
+  assert.equal(presentation.format(Infinity, 1, "speed_kmh"), "Unknown");
+  assert.equal(presentation.format(Number.MAX_VALUE, 1, "speed_kmh"), "Unavailable");
+  assert.equal(presentation.format("215", 1, "speed_kmh"), "Unavailable");
+});
+
 test("string fields are preserved and empty strings differ from missing values", () => {
   for (const value of ["ABC_DEF", "RSI", "VEHICLE_MASTER_MODE_SCM", "Mixed Case"])
     assert.equal(presentation.format(value, 2, "number", null, "string"), value);

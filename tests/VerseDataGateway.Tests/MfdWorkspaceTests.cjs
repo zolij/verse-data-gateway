@@ -732,7 +732,10 @@ test("flight templates distinguish availability, activity and master mode spooli
 });
 
 test("SDK telemetry templates add only editable fields without triggering actions", async () => {
-  const view = await fixture({ withAction: true });
+  const view = await fixture({ withAction: true, extraFields: [
+    { path: "vehicle.state.flight.instruments.boost.output", repeated: false, numeric: true, display_format: "percent_fraction" },
+    { path: "vehicle.state.flight.instruments.boost.reserves", repeated: false, numeric: true, display_format: "percent_fraction" }
+  ] });
   await view.element("edit-profile").click();
   for (const name of ["Quantum travel", "Thruster boost", "Actor vitals"]) addTemplate(view, name);
   await view.element("save-profile").click();
@@ -747,7 +750,17 @@ test("SDK telemetry templates add only editable fields without triggering action
     ["actor.vitals.health.current", "actor.vitals.oxygen.current", "actor.vitals.hunger.current",
       "actor.vitals.thirst.current", "actor.vitals.body_temperature.current", "actor.vitals.heart_rate"]
   ]);
-  assert.ok(groups.every(group => group.components.every(item => item.widget === "value" && item.format === "auto")));
+  assert.ok(groups.every(group => group.components.every(item => item.widget === "value")));
+  assert.deepEqual(groups[1].components.map(item => item.format), ["auto", "number", "number", "auto"]);
+  const boost = view.element("custom-cards").children[2].children[1].children;
+  const output = "vehicle.state.flight.instruments.boost.output";
+  const reserves = "vehicle.state.flight.instruments.boost.reserves";
+  view.workspace.paint({ selected_fields: [output, reserves], fields: {
+    [output]: { value: 0.75, age_ms: 0, last_known: false },
+    [reserves]: { value: 0.5, age_ms: 0, last_known: false }
+  } }, true, 0, () => "");
+  assert.equal(boost[1].children[1].textContent, "0.75");
+  assert.equal(boost[2].children[1].textContent, "0.5");
   assert.deepEqual(groups[2].components.map(item => item.label),
     ["Health", "Blood oxygen", "Hunger", "Hydration", "Temperature (C)", "Heart rate (bpm)"]);
   assert.deepEqual(view.actionRequests, []);
@@ -780,7 +793,8 @@ test("SDK monitoring templates create editable fields and a shield face list", a
       ["actor.state.tracked_contract.details.objectives_completed", "value"], ["actor.state.tracked_contract.details.objectives_total", "value"],
       [expiryPath, "value"]]
   ]);
-  assert.ok(groups.every(group => group.components.every(item => item.format === "auto")));
+  assert.ok(groups.every(group => group.components.every(item =>
+    item.format === (item.field === "vehicle.state.flight.instruments.speed" ? "speed_kmh" : "auto"))));
   assert.deepEqual(view.actionRequests, []);
   const card = view.element("custom-cards").children[2].children[1].children[2];
   view.workspace.paint({ selected_fields: [facePath], fields: {
@@ -1388,7 +1402,7 @@ test("action-only combined cards retain unknown-outcome feedback after a refresh
 
 test("import rejects invalid tile properties before sending them to the PC", async () => {
   const view = await fixture();
-  for (const extra of [{ action: "v_lights" }, { unexpected: true }, { layout: "horizontal" }]) {
+  for (const extra of [{ action: "v_lights" }, { unexpected: true }, { layout: "horizontal" }, { format: "speed_kmh" }]) {
     const data = profile(1);
     data.pages[0].id = "bb2351a5-6dca-41be-a2e4-e7a33bb93503";
     data.pages[1].id = "f1fc4de5-0b85-459b-9a7c-020da373a053";
@@ -1409,7 +1423,7 @@ test("import accepts horizontal full-width combined cards and rejects invalid la
   data.pages[1].id = "f1fc4de5-0b85-459b-9a7c-020da373a053";
   data.pages[0].tiles = [{ id: "cf08801a-1e07-4d0d-b84a-b5cf0e616323", field: "", label: "Flight",
     widget: "combined", size: "full", layout: "diagonal", decimals: 2, format: "auto", rules: [],
-    components: [extraValue(1, "Speed")] }];
+    components: [{ ...extraValue(1, "Speed"), field: "vehicle.state.flight.instruments.speed", format: "speed_kmh" }] }];
   const submit = async () => {
     view.element("import-file").listeners.get("change")({ target: { files: [{ size: 100, text: async () => JSON.stringify(data) }] } });
     await new Promise(resolve => setImmediate(resolve));
@@ -1420,6 +1434,7 @@ test("import accepts horizontal full-width combined cards and rejects invalid la
   await submit();
   assert.equal(view.savedBodies[0].pages[0].tiles[0].layout, "horizontal");
   assert.equal(view.savedBodies[0].pages[0].tiles[0].size, "full");
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].components[0].format, "speed_kmh");
 });
 
 test("the only saved profile is selected automatically when there is no saved preference", async () => {
@@ -1479,6 +1494,13 @@ test("starter layouts show missing fields and create an unsaved, editable flight
     "vehicle.state.flight.instruments.heading", "vehicle.state.flight.instruments.g_meter.current",
     "vehicle.state.flight.instruments.g_meter.max"
   ]);
+  const speed = view.savedBodies[0].pages[0].tiles[0].components[0];
+  assert.equal(speed.format, "speed_kmh");
+  assert.equal(speed.decimals, 1);
+  view.workspace.paint({ selected_fields: [speed.field], fields: {
+    [speed.field]: { value: 215, age_ms: 0, last_known: false }
+  } }, true, 0, () => "");
+  assert.equal(view.element("custom-cards").children[0].children[1].children[0].children[1].textContent, "774.0 km/h");
   assert.equal(view.actionRequests.length, 0);
 });
 
@@ -1519,6 +1541,37 @@ test("library templates use content-appropriate editable layouts", async () => {
     "vehicle.state.flight.settings.advanced_hud_enabled_nav", "v_flight_advanced_hud_toggle"
   ]);
   assert.deepEqual(view.actionRequests, []);
+});
+
+test("speed conversion can be edited without misapplying it to another field", async () => {
+  const speed = "vehicle.state.flight.instruments.speed";
+  const altitude = "vehicle.state.flight.instruments.altitude";
+  const view = await fixture({ mappedAction: true, extraFields: [speed, altitude].map(path =>
+    ({ path, numeric: true, repeated: false, display_format: "number" })) });
+  await view.element("edit-profile").click();
+  addTemplate(view, "Flight instruments");
+  view.element("custom-cards").children[1].children[1].children[0].click();
+  assert.equal(control(view, "format").value, "speed_kmh");
+  assert.equal(control(view, "format").options.find(option => option.value === "speed_kmh").disabled, false);
+  control(view, "field").value = altitude;
+  control(view, "field").listeners.get("change")();
+  assert.equal(control(view, "format").value, "auto");
+  assert.equal(control(view, "format").options.find(option => option.value === "speed_kmh").disabled, true);
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles[1].components[0].format, "auto");
+});
+
+test("previously saved automatic speed remains in its original units", async () => {
+  const speed = "vehicle.state.flight.instruments.speed";
+  const view = await fixture({ withAction: true, extraFields: [{ path: speed, numeric: true, repeated: false, display_format: "number" }],
+    extraTiles: [{ ...extraValue(1, "Speed (m/s)"), field: speed }] });
+  view.workspace.paint({ selected_fields: [speed], fields: {
+    [speed]: { value: 215, age_ms: 0, last_known: false }
+  } }, true, 0, () => "");
+  assert.equal(view.element("custom-cards").children[1].children[1].textContent, "215");
+  await view.element("edit-profile").click();
+  await view.element("save-profile").click();
+  assert.equal(view.savedBodies[0].pages[0].tiles[1].format, "auto");
 });
 
 test("starter preview distinguishes fully shared fields and cancellation leaves the current profile intact", async () => {

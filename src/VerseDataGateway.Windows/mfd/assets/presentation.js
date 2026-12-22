@@ -25,7 +25,7 @@ const MfdPresentation = (() => {
   }
 
   function format(value, decimals, mode = "number", maximum = null, type = null) {
-    if (!["number", "percent_fraction", "percent", "percent_max", "timestamp_utc"].includes(mode))
+    if (!["number", "speed_kmh", "percent_fraction", "percent", "percent_max", "timestamp_utc"].includes(mode))
       throw new Error("Unsupported display format.");
     if (value === null || value === undefined) return "Unknown";
     if (Array.isArray(value)) return value.length ? value.map(item => format(item, decimals, mode, maximum, type)).join(" / ") : "None";
@@ -33,13 +33,17 @@ const MfdPresentation = (() => {
     if (typeof value === "number") {
       if (!Number.isFinite(value)) return "Unknown";
       if (mode === "percent_max" && !validMaximum(maximum)) return "Unavailable";
-      const scaled = mode === "percent" ? value / 100 : mode === "percent_max" ? value / maximum : value;
+      const scaled = mode === "speed_kmh" ? value * 3.6 :
+        mode === "percent" ? value / 100 : mode === "percent_max" ? value / maximum : value;
       if (!Number.isFinite(scaled)) return "Unavailable";
-      return new Intl.NumberFormat(undefined, {
-        style: mode === "number" ? "decimal" : "percent",
-        maximumFractionDigits: decimals
+      const formatted = new Intl.NumberFormat(undefined, {
+        style: mode === "number" || mode === "speed_kmh" ? "decimal" : "percent",
+        maximumFractionDigits: decimals,
+        ...(mode === "speed_kmh" ? { minimumFractionDigits: decimals } : {})
       }).format(scaled);
+      return mode === "speed_kmh" ? formatted + " km/h" : formatted;
     }
+    if (mode === "speed_kmh") return "Unavailable";
     if (typeof value === "boolean") return value ? "Yes" : "No";
     if (typeof value === "string") return value ? (type === "enum"
       ? readable(value).replace(/\b(?:Scm|Eva|Vtol|Hud|Ifcs|Uec)\b/g, match => match.toUpperCase()) : value) : "Empty";

@@ -31,8 +31,8 @@ const MfdPresets = (() => {
     ] },
     { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], layout: "horizontal", fields: [
       ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
-      ["vehicle.state.flight.instruments.boost.output", "Output"],
-      ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
+      ["vehicle.state.flight.instruments.boost.output", "Output", "value", "number"],
+      ["vehicle.state.flight.instruments.boost.reserves", "Reserves", "value", "number"],
       ["vehicle.state.flight.instruments.boost.critical", "Critical"]
     ] },
     { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], size: "full", layout: "horizontal", fields: [
@@ -56,7 +56,7 @@ const MfdPresets = (() => {
       ["vehicle.state.shields.faces", "Shield faces", "list"]
     ] },
     { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], size: "full", layout: "horizontal", fields: [
-      ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
+      ["vehicle.state.flight.instruments.speed", "Speed", "value", "speed_kmh", 1],
       ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
       ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
       ["vehicle.state.flight.instruments.vertical_speed_indicator", "Vertical speed (m/s)"],
@@ -143,7 +143,8 @@ const MfdPresets = (() => {
     const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
     return { ...base(), field: "", label: preset.label, widget: "combined", size: preset.size ?? "wide",
       ...(preset.layout ? { layout: preset.layout } : {}), components: [
-      ...presetFields(preset).map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
+      ...presetFields(preset).map(([field, name, widget = "value", format = "auto", decimals = 2]) =>
+        ({ ...base(), field, label: name, widget, format, decimals })),
       ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
     ] };
   }

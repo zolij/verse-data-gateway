@@ -270,8 +270,12 @@ Actor health, oxygen, hunger and thirst use
 settings. A missing, nonpositive or mismatched maximum is marked unavailable,
 not replaced with an assumed scale. Other fields remain raw values.
 Each tile can override this with **Raw value**, either percentage scale, or
-**current divided by max** for a gauge. Overrides are saved/exported with the
-profile; status rules still match the original raw values.
+**current divided by max** for a gauge; the speed field also offers an m/s to
+km/h conversion. The Flight instruments template uses that conversion, while
+the Thruster boost template displays its output
+and reserves as raw 0–1 ratios, following the SDK viewer. Existing profiles
+keep their formats. Overrides are saved/exported with the profile; status rules
+still match the original raw values.
 
 In **Edit layout**, open **Page settings and automatic switching** to select one
 or more known game events. An event can belong to only one page within a profile; assigning it

@@ -562,6 +562,22 @@ public sealed class MfdProfileTests : IDisposable
         old.Validate();
     }
 
+    [Fact]
+    public void SpeedConversionPersistsOnlyForTheSpeedField()
+    {
+        var draft = Draft();
+        var speed = draft.Pages[0].Tiles[0] with
+        {
+            Field = "vehicle.state.flight.instruments.speed", Format = "speed_kmh", Decimals = 1
+        };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [speed] }] });
+        Assert.Equal("speed_kmh", Store.Get(saved.Id)!.Pages[0].Tiles[0].Format);
+        Assert.Throws<ArgumentException>(() => (draft with
+        {
+            Pages = [draft.Pages[0] with { Tiles = [speed with { Field = "vehicle.state.flight.instruments.altitude" }] }]
+        }).Validate());
+    }
+
     [Theory]
     [InlineData("vehicle.state.shields.level", "percent_fraction", null)]
     [InlineData("vehicle.state.shields.faces", "percent_fraction", null)]
