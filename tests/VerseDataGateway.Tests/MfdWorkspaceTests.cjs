@@ -1231,6 +1231,65 @@ test("custom SDK toggle pairs support inverted gimbals and deployment enums", as
   assert.equal(vtolAction.children[0].dataset.observed, "unknown");
 });
 
+test("custom SDK IFCS, weapon and door controls mirror their matching fields", async () => {
+  const flight = "vehicle.state.flight.settings.";
+  const weapons = "weapons.settings.";
+  const cases = [
+    ["v_ifcs_vector_decoupling_toggle", flight + "ifcs_coupled.active", "off"],
+    ["v_ifcs_toggle_esp", flight + "ifcs_esp.active", "on"],
+    ["v_ifcs_gravity_compensation_toggle", flight + "ifcs_gravity_compensation.active", "on"],
+    ["v_ifcs_toggle_gforce_safety", flight + "ifcs_g_safe.active", "on"],
+    ["v_ifcs_throttle_swap_mode", flight + "ifcs_cruise_mode.active", "on"],
+    ["v_ifcs_speed_limiter_toggle", flight + "ifcs_speed_limiter.active", "on"],
+    ["v_ifcs_proximity_assist_toggle", flight + "ifcs_proximity_assist.active", "on"],
+    ["v_ifcs_stability_toggle", flight + "ifcs_stability.active", "on"],
+    ["v_ifcs_core_toggle", flight + "ifcs_core.active", "on"],
+    ["v_ifcs_wind_compensation_toggle", flight + "ifcs_wind_compensation.active", "on"],
+    ["v_ifcs_command_toggle", flight + "ifcs_command_behaviour.active", "on"],
+    ["v_weapon_gimbals_state_toggle", weapons + "gimbals_locked", "off"],
+    ["v_weapon_staggered_fire_toggle", weapons + "staggered_fire", "on"],
+    ["v_weapon_pip_prec_line_toggle", weapons + "precision_lines", "on"],
+    ["v_weapon_pip_combination_type_toggle", weapons + "use_single_pips", "on"],
+    ["v_weapon_pip_toggle_lead_lag", weapons + "use_lag_pips", "on"],
+    ["v_weapon_pip_fade_toggle", weapons + "use_fading_pips", "on"],
+    ["v_weapon_ui_scale_toggle", weapons + "magnified_ui", "on"],
+    ["v_toggle_all_doors", "vehicle.state.doors.open_state", "on", "DOOR_OPEN_STATE_OPENED"],
+    ["v_toggle_all_doorlocks", "vehicle.state.doors.lock_state", "on", "DOOR_LOCK_STATE_LOCKED"]
+  ];
+  const base = { size: "normal", decimals: 2, format: "auto", rules: [] };
+  const tiles = cases.map(([action, field], index) => ({
+    ...base, id: "group-" + index, field: "", label: action, widget: "combined", size: "wide", components: [
+      { ...base, id: "value-" + index, field, label: "State", widget: "value" },
+      { ...base, id: "action-" + index, field: "", label: "Toggle", widget: "action", action }
+    ]
+  }));
+  const view = await fixture({ mappedAction: true, extraTiles: tiles });
+  view.setActions(cases.map(([action_name]) => ({ action_name, category: "test", enabled: true, holdable: false })));
+  await view.poll();
+  const fields = {};
+  for (const [, path, , value = true] of cases) {
+    fields[path] = { value, age_ms: 0, last_known: false };
+    if (path.endsWith(".active")) fields[path.replace(/\.active$/, ".enabled")] = { value: true, age_ms: 0, last_known: false };
+  }
+  const snapshot = { selected_fields: Object.keys(fields), fields };
+  view.workspace.paint(snapshot, true, 0, () => "");
+  const groups = view.element("custom-cards").children.slice(1);
+  for (const [index, [action, , expected]] of cases.entries()) {
+    const button = groups[index].children[1].children[1].children[0];
+    assert.ok(button.classList.contains("state-toggle"), action);
+    assert.equal(button.dataset.observed, expected, action);
+    assert.equal(button.disabled, false, action);
+  }
+  fields["vehicle.state.doors.open_state"].value = "DOOR_OPEN_STATE_UNSPECIFIED";
+  fields["vehicle.state.doors.lock_state"].value = "DOOR_LOCK_STATE_UNSPECIFIED";
+  view.workspace.paint(snapshot, true, 0, () => "");
+  for (const group of groups.slice(-2)) {
+    const button = group.children[1].children[1].children[0];
+    assert.equal(button.dataset.observed, "unknown");
+    assert.equal(button.disabled, true);
+  }
+});
+
 test("all-power control means all nine systems on, never that all are off", async () => {
   const paths = ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators",
     "sensors", "shield_generators", "shield_emitters"].map(name => "vehicle.state.power." + name);
