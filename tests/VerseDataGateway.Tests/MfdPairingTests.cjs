@@ -16,8 +16,16 @@ function pairingFixture() {
       textContent: "",
       disabled: false,
       className: "",
+      dataset: {},
+      attributes: {},
+      classList: {
+        values: new Set(),
+        toggle(name, enabled) { enabled ? this.values.add(name) : this.values.delete(name); },
+        contains(name) { return this.values.has(name); }
+      },
       parentElement: { className: "" },
       listeners: {},
+      setAttribute(name, value) { this.attributes[name] = value; },
       addEventListener(type, callback) { this.listeners[type] = callback; }
     });
 
@@ -73,6 +81,19 @@ function pairingFixture() {
     replacedUrl: () => replacedUrl
   };
 }
+
+test("diagnostics are opt-in and the preference is remembered", () => {
+  const view = pairingFixture();
+  const button = view.element("diagnostics-toggle");
+  assert.equal(button.attributes["aria-pressed"], "false");
+  assert.equal(view.element("dashboard").classList.contains("show-diagnostics"), false);
+  button.listeners.click();
+  assert.equal(button.attributes["aria-pressed"], "true");
+  assert.equal(view.element("dashboard").classList.contains("show-diagnostics"), true);
+  assert.equal(view.values.get("mfd-diagnostics"), "on");
+  button.listeners.click();
+  assert.equal(view.values.get("mfd-diagnostics"), "off");
+});
 
 test("QR pairing replaces a saved revoked session instead of reconnecting with it", async () => {
   const view = pairingFixture();

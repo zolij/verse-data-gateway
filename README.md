@@ -197,7 +197,11 @@ the number of faces depends on the ship. Optional fields may not be available
 in every situation.
 Observations are correlations, not proof that a command caused a state change.
 Combined cards show values and controls together, with shared availability
-warnings and separate feedback for each control. Existing combined profiles
+warnings and separate feedback for each control. Routine update ages and
+accepted-command messages are hidden by default; enable **Manage displays >
+Diagnostics** to see them. Errors, stale data and uncertain command outcomes
+remain visible. This preference is stored on the current browser.
+Existing combined profiles
 also use this compact display. The built-in templates use short control labels
 and show Boolean state as On/Off or Active/Inactive in automatic format.
 New G-safe and Coupled flight templates show whether the setting is available

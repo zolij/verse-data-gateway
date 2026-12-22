@@ -434,6 +434,7 @@ for (const fail of [false, true]) {
     blocked.release();
     await pending;
     assert.match(card.children[5].textContent, fail ? /may have executed.*check the game/ : /ACCEPTED.*CHECK GAME STATE/);
+    assert.equal(card.children[5].dataset.detail, fail ? "warning" : "routine");
     view.element("page-navigation").children[1].click();
     view.element("page-navigation").children[0].click();
     card = view.element("custom-cards").children[0];
@@ -1050,14 +1051,17 @@ test("combined controls and telemetry update independently", async () => {
   };
   view.workspace.paint(snapshot, true, 0, () => "now");
   assert.equal(value.children[1].textContent, "Yes");
+  assert.equal(value.children[2].dataset.detail, "routine");
   assert.equal(action.children[0].disabled, false);
   await action.children[0].click();
   assert.equal(view.actionRequests.length, 1);
   assert.match(action.children[2].textContent, /ACCEPTED/);
+  assert.equal(action.children[2].dataset.detail, "routine");
   view.workspace.paint(snapshot, false, 0, () => "now");
   assert.equal(action.children[0].disabled, true);
   assert.match(group.children[2].textContent, /CONTROLS.*GAME DISCONNECTED/);
   assert.equal(value.dataset.state, "offline");
+  assert.equal(value.children[2].dataset.detail, "warning");
 });
 
 test("combined controls show shared and individual unavailability without losing action feedback", async () => {

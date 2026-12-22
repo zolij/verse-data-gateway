@@ -64,6 +64,8 @@ h1 { margin: 5px 0 0; font-size: 19px; line-height: 1; letter-spacing: -.02em; }
 .profile-menu-items { position: absolute; z-index: 4; right: 0; top: calc(100% + 6px); min-width: 180px; padding: 5px; border: 1px solid var(--line); background: #1a282b; box-shadow: 0 12px 24px #0008; }
 .profile-menu-items button { display: block; width: 100%; border: 0; background: transparent; text-align: left; }
 .profile-menu-items button:hover:not(:disabled) { background: #273b3d; }
+.diagnostics-message { display: block; color: var(--warning); font-size: 11px; line-height: 1.4; }
+#dashboard:not(.show-diagnostics) [data-detail="routine"] { display: none; }
 .workspace-message { color: var(--muted); font-size: 13px; min-height: 20px; margin: 10px 0; }
 .workspace-message.error { color: var(--warning); }
 .conflict-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--warning); background: #2e291e; color: var(--warning); font: 11px Consolas, monospace; margin-bottom: 12px; }

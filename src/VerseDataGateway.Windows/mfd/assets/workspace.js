@@ -417,12 +417,14 @@ const MfdWorkspace = (() => {
         actionButton.disabled = !!actionButton.title;
         const message = actionPending.has(tile.id) ? "SENDING" : actionFeedback.get(tile.id) ?? "";
         if (feedback.textContent !== message) feedback.textContent = message;
+        feedback.dataset.detail = message === "SENDING" || message === "ACCEPTED / CHECK GAME STATE" ? "routine" : "warning";
       }
       if (tile.widget === "action") {
         const available = actionButton && !actionButton.disabled;
         if (value) value.textContent = draft ? "CONTROL" : available ? "READY" : "UNAVAILABLE";
         meta.textContent = parent ? (!draft && online && !available ? actionButton?.title || "Action unavailable" : "") :
           draft ? "Configure before saving" : available ? "GAME ACTION" : actionButton?.title || "Action unavailable";
+        meta.dataset.detail = available || actionButton?.title === "Control busy" ? "routine" : "warning";
         card.dataset.state = draft || available ? "live" : "unavailable";
         continue;
       }
@@ -439,6 +441,7 @@ const MfdWorkspace = (() => {
         delete value.dataset.signature;
         value.textContent = !selected.has(tile.field) ? "Not selected" : "Unknown";
         meta.textContent = !selected.has(tile.field) ? "Enable this field in PC settings" : online ? "No value received" : "Waiting / offline";
+        meta.dataset.detail = "warning";
         card.dataset.state = "unavailable";
         continue;
       }
@@ -487,6 +490,7 @@ const MfdWorkspace = (() => {
       if (invalidTimestamp && !rule) meta.textContent = "INVALID UTC TIMESTAMP / " + meta.textContent;
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
         field.value === null || (needsMaximum || invalidTimestamp) && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
+      meta.dataset.detail = card.dataset.state === "live" && !(history && snapshot.events_dropped > 0) ? "routine" : "warning";
     }
     for (const { tile, summary, kind } of groups.values()) {
       if (kind === "power" && !draft) {
@@ -499,6 +503,7 @@ const MfdWorkspace = (() => {
           shield.meta.textContent = shieldFieldsSelected ? online ? "No value received" : "Waiting / offline" :
             "Enable both shield power fields in PC settings";
           shield.card.dataset.state = "unavailable";
+          shield.meta.dataset.detail = "warning";
         } else {
           const age = Number.isFinite(generator.age_ms) && Number.isFinite(emitter.age_ms)
             ? Math.max(generator.age_ms, emitter.age_ms) + elapsed : NaN;
@@ -509,6 +514,7 @@ const MfdWorkspace = (() => {
           shield.meta.textContent = state + " / " + ageText(age);
           shield.card.dataset.state = !valid ? "unavailable" : !online ? "offline" : generator.last_known || emitter.last_known ? "last-known" :
             !Number.isFinite(age) || age >= 2000 ? "stale" : "live";
+          shield.meta.dataset.detail = shield.card.dataset.state === "live" ? "routine" : "warning";
           if (shield.value.textContent === "Mixed" && shield.card.dataset.state === "live") shield.card.dataset.color = "amber";
         }
       }
@@ -532,6 +538,7 @@ const MfdWorkspace = (() => {
                 mode.value === "VEHICLE_MASTER_MODE_UNSPECIFIED" || mode.last_known || !Number.isFinite(age) || age >= 2000
               ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
           modeEntry.card.dataset.state = "unavailable";
+          modeEntry.meta.dataset.detail = "warning";
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");
@@ -544,6 +551,7 @@ const MfdWorkspace = (() => {
       }
       const message = warnings.join(" / ");
       if (summary.textContent !== message) summary.textContent = message;
+      summary.dataset.detail = reason === "Control busy" ? "routine" : "warning";
     }
   }
 

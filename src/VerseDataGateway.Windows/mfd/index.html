@@ -31,7 +31,7 @@
     </section>
 
     <section id="dashboard" hidden aria-label="Telemetry display">
-      <div class="display-bar"><span id="view-kicker">YOUR DISPLAY / OVERVIEW</span><span id="frame-age">NO FRAME</span></div>
+      <div class="display-bar"><span id="view-kicker">YOUR DISPLAY / OVERVIEW</span><span id="frame-age" data-detail="routine">NO FRAME</span><span id="diagnostics-message" class="diagnostics-message" role="status"></span></div>
       <div class="workspace-toolbar">
         <label class="profile-picker">DISPLAY PROFILE<select id="profile-select" aria-label="Display profile"><option value="">Choose a profile</option></select></label>
         <div class="toolbar-actions">
@@ -45,6 +45,7 @@
               <button id="export-profile" type="button" data-action>Export</button>
               <button id="import-profile" type="button" data-action>Import</button>
               <button id="delete-profile" type="button" data-action>Delete</button>
+              <button id="diagnostics-toggle" type="button" aria-pressed="false">Diagnostics: off</button>
               <button id="unpair-button" type="button">Pair again</button>
             </div>
           </details>
