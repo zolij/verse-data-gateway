@@ -864,6 +864,8 @@ test("previously saved template controls remain visible and survive editing", as
   await view.element("save-profile").click();
   assert.deepEqual(view.savedBodies[0].pages[0].tiles[0].components.slice(1).map(item => item.action),
     ["v_lights", "v_lights_on", "v_lights_off"]);
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].size, "wide");
+  assert.equal(view.savedBodies[0].pages[0].tiles[0].layout, undefined);
   assert.deepEqual(view.actionRequests, []);
 });
 
@@ -1463,7 +1465,20 @@ test("starter layouts show missing fields and create an unsaved, editable flight
   assert.equal(view.savedBodies.length, 0);
   assert.equal(view.actionRequests.length, 0);
   await view.element("save-profile").click();
-  assert.equal(view.savedBodies[0].pages[0].tiles.length, 6);
+  assert.deepEqual(view.savedBodies[0].pages[0].tiles.map(tile => [tile.label, tile.size, tile.layout ?? null]), [
+    ["Flight instruments", "full", "horizontal"],
+    ["Vehicle condition", "wide", "horizontal"],
+    ["Fuel reserves", "normal", "horizontal"],
+    ["Landing gear", "compact", null],
+    ["Vehicle lights", "compact", null],
+    ["System power", "full", null]
+  ]);
+  assert.deepEqual(view.savedBodies[0].pages[0].tiles[0].components.map(item => item.field), [
+    "vehicle.state.flight.instruments.speed", "vehicle.state.flight.instruments.altitude",
+    "vehicle.state.flight.instruments.radar_altitude", "vehicle.state.flight.instruments.vertical_speed_indicator",
+    "vehicle.state.flight.instruments.heading", "vehicle.state.flight.instruments.g_meter.current",
+    "vehicle.state.flight.instruments.g_meter.max"
+  ]);
   assert.equal(view.actionRequests.length, 0);
 });
 
@@ -1478,7 +1493,32 @@ test("life support and empty starters create the selected layout without sharing
     assert.equal(view.element("custom-cards").children.length, count);
     assert.equal(view.actionRequests.length, 0);
     assert.equal(view.savedBodies.length, 0);
+    await view.element("save-profile").click();
+    const tiles = view.savedBodies[0].pages[0].tiles;
+    assert.deepEqual(tiles.map(tile => [tile.label, tile.size, tile.layout ?? null]), choice === "actor" ? [
+      ["Actor vitals", "full", "horizontal"], ["Actor environment", "full", "horizontal"]
+    ] : []);
   }
+});
+
+test("library templates use content-appropriate editable layouts", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  for (const name of ["Quantum travel", "Thruster boost", "Advanced HUD", "G-safe",
+    "Flight light amplification", "Tracked contract"]) addTemplate(view, name);
+  await view.element("save-profile").click();
+  const tiles = view.savedBodies[0].pages[0].tiles.slice(1);
+  assert.deepEqual(tiles.map(tile => [tile.label, tile.size, tile.layout ?? null]), [
+    ["Quantum travel", "full", "horizontal"], ["Thruster boost", "wide", "horizontal"],
+    ["Advanced HUD", "wide", "horizontal"], ["G-safe", "normal", null],
+    ["Flight light amplification", "compact", null], ["Tracked contract", "full", "horizontal"]
+  ]);
+  const hud = tiles.find(tile => tile.label === "Advanced HUD");
+  assert.deepEqual(hud.components.map(item => item.field || item.action), [
+    "vehicle.state.master_mode.mode", "vehicle.state.flight.settings.advanced_hud_enabled_scm",
+    "vehicle.state.flight.settings.advanced_hud_enabled_nav", "v_flight_advanced_hud_toggle"
+  ]);
+  assert.deepEqual(view.actionRequests, []);
 });
 
 test("starter preview distinguishes fully shared fields and cancellation leaves the current profile intact", async () => {

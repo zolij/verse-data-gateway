@@ -168,6 +168,10 @@ layout. The preview lists fields not shared in the PC settings. Templates do not
 enable fields, and even shared fields may not have a value in the game. The
 chosen layout is a draft until saved. For another display, open
 **Manage displays > New display**.
+New Flight deck and Life support layouts use full-width, wrapping instrument
+groups and compact controls where appropriate. Library templates also start
+with sizes suited to their contents. These defaults are editable and do not
+rewrite saved profiles.
 
 Use **Edit layout** to customize named pages. Search the library to add value
 tiles, status indicators, lists or controls; **Add instruments** jumps to it.

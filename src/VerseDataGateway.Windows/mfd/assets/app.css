@@ -98,6 +98,7 @@ h1 { margin: 5px 0 0; font-size: 19px; line-height: 1; letter-spacing: -.02em; }
 .combined-component:not([data-widget="action"]) { flex: 1 0 100%; }
 .combined-component[data-widget="action"] { flex: 1 1 90px; }
 .combined-components.layout-horizontal:not(.power-components) > .combined-component { flex: 1 1 140px; }
+.instrument.size-full .combined-components.layout-horizontal:not(.power-components) > .combined-component { flex-basis: 120px; }
 .combined-components.layout-vertical > .combined-component { flex: 1 0 100%; }
 .combined-components.layout-vertical.power-components { grid-template-columns: minmax(0, 1fr); }
 .combined-component .instrument-value, .size-large .combined-component .instrument-value { margin: 0; padding: 2px 0; color: var(--ink); font-size: clamp(20px, 2vw, 30px); letter-spacing: 0; }

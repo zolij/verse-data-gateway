@@ -2,26 +2,26 @@
 
 const MfdPresets = (() => {
   const presets = [
-    { label: "Vehicle lights", description: "See and toggle exterior lights.", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
-    { label: "Landing gear", description: "See gear deployment and toggle it.", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
-    { label: "G-safe", description: "See and toggle G-force protection.", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
+    { label: "Vehicle lights", description: "See and toggle exterior lights.", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"], size: "compact" },
+    { label: "Landing gear", description: "See gear deployment and toggle it.", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"], size: "compact" },
+    { label: "G-safe", description: "See and toggle G-force protection.", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], size: "normal", fields: [
       ["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
       ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]
     ] },
-    { label: "Coupled flight", description: "See and toggle coupled flight.", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
+    { label: "Coupled flight", description: "See and toggle coupled flight.", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], size: "normal", fields: [
       ["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
       ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]
     ] },
-    { label: "Master mode", description: "See the current mode and spool status; cycle modes.", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
+    { label: "Master mode", description: "See the current mode and spool status; cycle modes.", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], size: "normal", fields: [
       ["vehicle.state.master_mode.mode", "Master mode"],
       ["vehicle.state.master_mode.spooled", "Spooled"]
     ] },
-    { label: "Advanced HUD", description: "Monitor SCM and NAV HUD settings; trigger the separate HUD control.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
-    { label: "Flight light amplification", description: "See and toggle night vision for the occupied seat.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"], requires: [
+    { label: "Advanced HUD", description: "Monitor SCM and NAV HUD settings; trigger the separate HUD control.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud", layout: "horizontal" },
+    { label: "Flight light amplification", description: "See and toggle night vision for the occupied seat.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"], size: "compact", requires: [
       ["turret.light_amplification", "Turret light amplification"]
     ] },
-    { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
-    { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
+    { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power", size: "full" },
+    { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], size: "full", layout: "horizontal", fields: [
       ["vehicle.state.quantum_travel.state", "Drive state"],
       ["vehicle.state.quantum_travel.spool_ratio", "Spool"],
       ["vehicle.state.quantum_travel.calibration_ratio", "Calibration"],
@@ -29,13 +29,13 @@ const MfdPresets = (() => {
       ["vehicle.state.quantum_travel.eta_seconds", "ETA (s)"],
       ["vehicle.state.quantum_travel.remaining_distance_m", "Distance (m)"]
     ] },
-    { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
+    { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], layout: "horizontal", fields: [
       ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
       ["vehicle.state.flight.instruments.boost.output", "Output"],
       ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
       ["vehicle.state.flight.instruments.boost.critical", "Critical"]
     ] },
-    { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], fields: [
+    { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], size: "full", layout: "horizontal", fields: [
       ["actor.vitals.health.current", "Health"],
       ["actor.vitals.oxygen.current", "Blood oxygen"],
       ["actor.vitals.hunger.current", "Hunger"],
@@ -46,16 +46,16 @@ const MfdPresets = (() => {
       ["actor.vitals.health.max", "Health maximum"], ["actor.vitals.oxygen.max", "Blood oxygen maximum"],
       ["actor.vitals.hunger.max", "Hunger maximum"], ["actor.vitals.thirst.max", "Hydration maximum"]
     ] },
-    { label: "Fuel reserves", description: "Monitor hydrogen and quantum fuel.", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
+    { label: "Fuel reserves", description: "Monitor hydrogen and quantum fuel.", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], size: "normal", layout: "horizontal", fields: [
       ["vehicle.state.flight.instruments.hydrogen_fuel", "Hydrogen"],
       ["vehicle.state.flight.instruments.quantum_fuel", "Quantum"]
     ] },
-    { label: "Vehicle condition", description: "Monitor overall health and shield strength.", field: "vehicle.state.health", actions: [], fields: [
+    { label: "Vehicle condition", description: "Monitor overall health and shield strength.", field: "vehicle.state.health", actions: [], layout: "horizontal", fields: [
       ["vehicle.state.health", "Hull and items"],
       ["vehicle.state.shields.level", "Shield level"],
       ["vehicle.state.shields.faces", "Shield faces", "list"]
     ] },
-    { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
+    { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], size: "full", layout: "horizontal", fields: [
       ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
       ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
       ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
@@ -64,14 +64,14 @@ const MfdPresets = (() => {
       ["vehicle.state.flight.instruments.g_meter.current", "G-force"],
       ["vehicle.state.flight.instruments.g_meter.max", "Peak G-force"]
     ] },
-    { label: "Actor environment", description: "Monitor the atmosphere, radiation and gravity around you.", field: "actor.environment.external_temperature", actions: [], fields: [
+    { label: "Actor environment", description: "Monitor the atmosphere, radiation and gravity around you.", field: "actor.environment.external_temperature", actions: [], size: "full", layout: "horizontal", fields: [
       ["actor.environment.external_temperature", "External temperature (C)"],
       ["actor.environment.ambient_radiation_rate", "Radiation rate"],
       ["actor.environment.breathable_atmosphere", "Breathable atmosphere"],
       ["actor.vitals.gravity", "Gravity (G)"],
       ["actor.vitals.pressure", "Pressure (atm)"]
     ] },
-    { label: "Tracked contract", description: "See the tracked contract, objective and progress.", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
+    { label: "Tracked contract", description: "See the tracked contract, objective and progress.", field: "actor.state.tracked_contract.details.title", actions: [], size: "full", layout: "horizontal", fields: [
       ["actor.state.tracked_contract.details.title", "Contract"],
       ["actor.state.tracked_contract.details.giver_name", "Giver"],
       ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
@@ -84,7 +84,7 @@ const MfdPresets = (() => {
     flight: {
       name: "Flight deck",
       description: "Flight instruments, fuel, vehicle condition and essential ship controls.",
-      presets: ["Flight instruments", "Fuel reserves", "Vehicle condition", "Landing gear", "Vehicle lights", "System power"]
+      presets: ["Flight instruments", "Vehicle condition", "Fuel reserves", "Landing gear", "Vehicle lights", "System power"]
     },
     actor: {
       name: "Life support",
@@ -141,7 +141,8 @@ const MfdPresets = (() => {
   const actionLabel = name => MfdPresentation.readable(name.replace(/^v_/, ""));
   function presetTile(preset, uuid) {
     const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
-    return { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
+    return { ...base(), field: "", label: preset.label, widget: "combined", size: preset.size ?? "wide",
+      ...(preset.layout ? { layout: preset.layout } : {}), components: [
       ...presetFields(preset).map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
       ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
     ] };
