@@ -75,6 +75,32 @@ internal sealed class MfdActions(int port, MfdSnapshotStore snapshot, string gam
             "v_flight_advanced_hud_toggle", "v_flight_advanced_hud_on", "v_flight_advanced_hud_off");
         Add(["vehicle.state.flight.settings.flight_light_amplification", "turret.light_amplification"],
             "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off");
+        foreach (var (action, setting) in new[]
+        {
+            ("v_ifcs_vector_decoupling_toggle", "ifcs_coupled"),
+            ("v_ifcs_toggle_esp", "ifcs_esp"),
+            ("v_ifcs_gravity_compensation_toggle", "ifcs_gravity_compensation"),
+            ("v_ifcs_toggle_gforce_safety", "ifcs_g_safe"),
+            ("v_ifcs_throttle_swap_mode", "ifcs_cruise_mode"),
+            ("v_ifcs_speed_limiter_toggle", "ifcs_speed_limiter"),
+            ("v_ifcs_proximity_assist_toggle", "ifcs_proximity_assist"),
+            ("v_ifcs_stability_toggle", "ifcs_stability"),
+            ("v_ifcs_core_toggle", "ifcs_core"),
+            ("v_ifcs_wind_compensation_toggle", "ifcs_wind_compensation"),
+            ("v_ifcs_command_toggle", "ifcs_command_behaviour")
+        })
+            Add([$"vehicle.state.flight.settings.{setting}.active", $"vehicle.state.flight.settings.{setting}.enabled"], action);
+        foreach (var (action, setting) in new[]
+        {
+            ("v_weapon_gimbals_state_toggle", "gimbals_locked"),
+            ("v_weapon_staggered_fire_toggle", "staggered_fire"),
+            ("v_weapon_pip_prec_line_toggle", "precision_lines"),
+            ("v_weapon_pip_combination_type_toggle", "use_single_pips"),
+            ("v_weapon_pip_toggle_lead_lag", "use_lag_pips"),
+            ("v_weapon_pip_fade_toggle", "use_fading_pips"),
+            ("v_weapon_ui_scale_toggle", "magnified_ui")
+        })
+            Add([$"weapons.settings.{setting}"], action);
         return mappings;
     }
 

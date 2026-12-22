@@ -287,6 +287,39 @@ public sealed class MfdProfileTests : IDisposable
     }
 
     [Theory]
+    [InlineData("v_ifcs_gravity_compensation_toggle", "vehicle.state.flight.settings.ifcs_gravity_compensation")]
+    [InlineData("v_ifcs_toggle_gforce_safety", "vehicle.state.flight.settings.ifcs_g_safe")]
+    [InlineData("v_ifcs_vector_decoupling_toggle", "vehicle.state.flight.settings.ifcs_coupled")]
+    [InlineData("v_ifcs_throttle_swap_mode", "vehicle.state.flight.settings.ifcs_cruise_mode")]
+    [InlineData("v_ifcs_speed_limiter_toggle", "vehicle.state.flight.settings.ifcs_speed_limiter")]
+    [InlineData("v_ifcs_proximity_assist_toggle", "vehicle.state.flight.settings.ifcs_proximity_assist")]
+    [InlineData("v_ifcs_stability_toggle", "vehicle.state.flight.settings.ifcs_stability")]
+    [InlineData("v_ifcs_core_toggle", "vehicle.state.flight.settings.ifcs_core")]
+    [InlineData("v_ifcs_wind_compensation_toggle", "vehicle.state.flight.settings.ifcs_wind_compensation")]
+    [InlineData("v_ifcs_command_toggle", "vehicle.state.flight.settings.ifcs_command_behaviour")]
+    [InlineData("v_ifcs_toggle_esp", "vehicle.state.flight.settings.ifcs_esp")]
+    public void SdkIfcsControlsMapToAvailabilityAndActivity(string action, string field)
+    {
+        Assert.Equal(new[] { field + ".active", field + ".enabled" }, MfdActions.FieldsForAction(action));
+        Assert.All(MfdActions.FieldsForAction(action), path => Assert.True(FieldCatalog.All.ContainsKey(path)));
+    }
+
+    [Theory]
+    [InlineData("v_weapon_gimbals_state_toggle", "gimbals_locked")]
+    [InlineData("v_weapon_staggered_fire_toggle", "staggered_fire")]
+    [InlineData("v_weapon_pip_prec_line_toggle", "precision_lines")]
+    [InlineData("v_weapon_pip_combination_type_toggle", "use_single_pips")]
+    [InlineData("v_weapon_pip_toggle_lead_lag", "use_lag_pips")]
+    [InlineData("v_weapon_pip_fade_toggle", "use_fading_pips")]
+    [InlineData("v_weapon_ui_scale_toggle", "magnified_ui")]
+    public void SdkWeaponControlsMapToSettings(string action, string setting)
+    {
+        var field = "weapons.settings." + setting;
+        Assert.Equal(new[] { field }, MfdActions.FieldsForAction(action));
+        Assert.True(FieldCatalog.All.ContainsKey(field));
+    }
+
+    [Theory]
     [InlineData("vehicle.state.power.shield_generators")]
     [InlineData("vehicle.state.power.shield_emitters")]
     [InlineData("vehicle.state.shields.level")]
