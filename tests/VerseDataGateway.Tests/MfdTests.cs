@@ -1331,6 +1331,41 @@ public sealed class MfdTests
     }
 
     [Fact]
+    public void LightAmplificationContextFollowsCurrentFrameAndRequiresBothFields()
+    {
+        const string cockpit = "vehicle.state.flight.settings.flight_light_amplification";
+        const string turret = "turret.light_amplification";
+        var store = new MfdSnapshotStore([cockpit, turret]);
+        var both = new TelemetryStreamResponse
+        {
+            Turret = new() { LightAmplification = true },
+            Vehicle = new() { State = new() { Flight = new() { Settings = new() { FlightLightAmplification = false } } } }
+        };
+        store.Ingest(both);
+        Assert.Equal("turret", store.Current().LightAmplificationContext);
+        Assert.True(store.Current().Fields[turret].Value!.GetValue<bool>());
+        store.Ingest(new() { Vehicle = both.Vehicle });
+        Assert.Equal("cockpit", store.Current().LightAmplificationContext);
+        Assert.False(store.Current().Fields[cockpit].Value!.GetValue<bool>());
+        store.Ingest(new());
+        Assert.Equal("unavailable", store.Current().LightAmplificationContext);
+        store.Disconnected();
+        Assert.Null(store.Current().LightAmplificationContext);
+        store.Ingest(both);
+        store.StartStream();
+        Assert.Null(store.Current().LightAmplificationContext);
+        store.Ingest(both);
+        store.SetPaused();
+        Assert.Null(store.Current().LightAmplificationContext);
+
+        var partial = new MfdSnapshotStore([cockpit]);
+        partial.Ingest(both);
+        Assert.Null(partial.Current().LightAmplificationContext);
+        Assert.DoesNotContain("light_amplification_context",
+            JsonSerializer.Serialize(partial.Current(), WireJson.Options));
+    }
+
+    [Fact]
     public void PausedAndDisconnectedStatesClearStaleData()
     {
         var store = new MfdSnapshotStore(["actor.vitals.heart_rate"]);
