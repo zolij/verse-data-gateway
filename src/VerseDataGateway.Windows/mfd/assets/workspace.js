@@ -17,6 +17,7 @@ const MfdWorkspace = (() => {
   const eventCursor = MfdPageTriggers.createCursor();
   // Editor state: the selected card, open panels and the undo stack of { draft, pageId, selection } snapshots.
   let selection = null, libraryOpen = false, inspectorOpen = false, coalesce = null, toastTimer = null, layoutLists = [];
+  let deferredCatalogRender = false, deferredFullRender = false;
   const editHistory = model.history(100);
   let library, inspector, dnd;
 
@@ -756,7 +757,7 @@ const MfdWorkspace = (() => {
     }
     const errorsChanged = fieldCatalogError !== previousFieldError || eventCatalogError !== previousEventError;
     if (changed || errorsChanged) {
-      renderLibrary();
+      refreshCatalogView();
       renderTriggers();
     }
     if (changed) {
@@ -801,6 +802,7 @@ const MfdWorkspace = (() => {
     pageId = null;
     selection = null;
     libraryOpen = inspectorOpen = false;
+    deferredCatalogRender = deferredFullRender = false;
     editHistory.clear();
     hideToast();
     summaries = catalog = actions = actionLibrary = [];
@@ -838,7 +840,7 @@ const MfdWorkspace = (() => {
       libraryError = failure.message;
     }
     actionError = error;
-    if (previous !== JSON.stringify([actions, actionLibrary, actionError, libraryError])) { renderLibrary(); render(); }
+    if (previous !== JSON.stringify([actions, actionLibrary, actionError, libraryError])) refreshCatalogView(true);
   }
 
   // Editor functions are kept separate from the telemetry paint path.
@@ -846,6 +848,19 @@ const MfdWorkspace = (() => {
   function renderLibrary() {
     if (!draft) return;
     renderPanels();
+  }
+  function refreshCatalogView(full = false) {
+    if (dnd?.active()) {
+      deferredCatalogRender = true;
+      deferredFullRender ||= full;
+    } else if (full) render();
+    else renderLibrary();
+  }
+  function flushCatalogView() {
+    if (!deferredCatalogRender) return;
+    const full = deferredFullRender;
+    deferredCatalogRender = deferredFullRender = false;
+    refreshCatalogView(full);
   }
   // Applies one undoable change to the draft. Keyed edits (typing) share a single undo step per field.
   function edit(mutate, { key = null, message = "", toast = false, panels = true } = {}) {
@@ -963,8 +978,14 @@ const MfdWorkspace = (() => {
   function addOnto(key, targetId) {
     const tile = fromLibrary(key);
     edit(current => {
-      model.insert(current, tile, null, Infinity);
-      selection = model.combine(current, tile.id, targetId, uuid)?.id ?? tile.id;
+      const targetIndex = current.tiles.findIndex(item => item.id === targetId);
+      current.tiles.push(tile);
+      const group = model.combine(current, tile.id, targetId, uuid);
+      if (group === tile && targetIndex >= 0) {
+        current.tiles.splice(current.tiles.indexOf(tile), 1);
+        current.tiles.splice(targetIndex, 0, tile);
+      }
+      selection = group?.id ?? tile.id;
     }, { message: 'Added "' + tile.label + '" to a combined card.' });
     closeLibraryDrawer();
   }
@@ -1051,7 +1072,8 @@ const MfdWorkspace = (() => {
       add: (key, parentId, index) => addFromLibrary(key, parentId, index),
       addOnto,
       movePage: (from, to) => edit(() => { model.movePage(draft, from, to); }),
-      cancel: () => render()
+      cancel: () => render(),
+      dragEnd: flushCatalogView
     });
   }
 

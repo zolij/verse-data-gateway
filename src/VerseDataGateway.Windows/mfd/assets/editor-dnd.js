@@ -54,13 +54,15 @@ const MfdEditorDnd = (() => {
         next.classList.add("combine-target");
       }
     }
-    function begin(item, fromLibrary) {
+    function begin(item, fromLibrary, trackPointer = true) {
       dragging = { item, widget: item.dataset.widget ?? item.dataset.libraryWidget ?? "" };
       document.body.classList.add("editor-dragging");
       if (fromLibrary) document.body.classList.add("dragging-from-library");
-      document.addEventListener("pointermove", track, true);
-      document.addEventListener("touchmove", track, { capture: true, passive: true });
-      document.addEventListener("mousemove", track, true);
+      if (trackPointer) {
+        document.addEventListener("pointermove", track, true);
+        document.addEventListener("touchmove", track, { capture: true, passive: true });
+        document.addEventListener("mousemove", track, true);
+      }
       handlers.dragStart?.();
     }
     function finish() {
@@ -75,6 +77,10 @@ const MfdEditorDnd = (() => {
     }
     // Sortable still runs its own drop cleanup after onEnd; the model update and re-render wait for it.
     const later = callback => Promise.resolve().then(callback);
+    const settle = callback => later(() => {
+      try { callback(); }
+      finally { handlers.dragEnd?.(); }
+    });
     // Sortable swaps with a card in another row as soon as the pointer enters it, which would make the
     // centre unreachable. Top-level cards therefore only reorder from their side edges (or any edge when
     // they fill the row); the rest of the card is left for combining.
@@ -108,7 +114,7 @@ const MfdEditorDnd = (() => {
       const id = event.item.dataset.tileId;
       const parent = parentOf(event.to), index = indexOf(event);
       const moved = event.to !== event.from || event.oldDraggableIndex !== index;
-      later(() => {
+      settle(() => {
         if (target) handlers.combine(id, target);
         else if (moved) handlers.move(id, parent, index);
         else handlers.cancel?.();
@@ -157,7 +163,7 @@ const MfdEditorDnd = (() => {
           const landed = event.to !== event.from;
           const parent = parentOf(event.to), index = indexOf(event);
           if (landed) event.item.remove();
-          later(() => {
+          settle(() => {
             if (target) handlers.addOnto(key, target);
             else if (landed) handlers.add(key, parent, index);
             else handlers.cancel?.();
@@ -174,9 +180,11 @@ const MfdEditorDnd = (() => {
         disabled: !!handlers.disabled?.(),
         direction: "horizontal",
         filter: "input, select",
+        onStart: event => begin(event.item, false, false),
         onEnd: event => {
           const from = event.oldIndex, to = event.newIndex;
-          later(() => from !== to ? handlers.movePage(from, to) : handlers.cancel?.());
+          finish();
+          settle(() => from !== to ? handlers.movePage(from, to) : handlers.cancel?.());
         }
       });
     }

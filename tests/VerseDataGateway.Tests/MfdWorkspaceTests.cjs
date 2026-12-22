@@ -179,9 +179,14 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   });
   getElement("library-tabs").append(...["templates", "fields", "controls"].map(tab =>
     Object.assign(getElement("library-tab-" + tab), { dataset: { tab } })));
+  const documentEvents = new Map();
+  let pointedElement = null;
+  const document = { getElementById: getElement, createElement: element, querySelector: getElement, querySelectorAll: () => [],
+    body: element("body"), elementFromPoint: () => pointedElement,
+    addEventListener(type, callback) { documentEvents.set(type, callback); },
+    removeEventListener(type) { documentEvents.delete(type); } };
   const workspace = vm.runInNewContext(source + "\nMfdWorkspace;", {
-    document: { getElementById: getElement, createElement: element, querySelector: getElement, querySelectorAll: () => [],
-      body: element("body"), addEventListener() {}, removeEventListener() {} },
+    document,
     window: { addEventListener() {}, confirm: () => true, matchMedia: () => ({ matches: false }) },
     Sortable: { create(target, options) {
       const instance = { target, options, destroyed: false, destroy() { this.destroyed = true; },
@@ -279,6 +284,13 @@ async function fixture({ preference = { profile: "ship", page: "flight" }, start
   assert.equal(getElement("page-title").textContent, startEmpty ? "Your flight deck" : "Flight");
   return {
     workspace, element: getElement, poll: () => poll(), sortables, summaryStatuses, actionRequests, savedBodies, exports,
+    document,
+    pointAt: card => {
+      pointedElement = card;
+      card.closest = selector => selector === "#custom-cards > [data-tile-id]" ? card : null;
+      card.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+      documentEvents.get("pointermove")({ clientX: 50, clientY: 50 });
+    },
     setFields: value => { fields.splice(0, fields.length, ...value); },
     failNextFields: () => { failedFields = true; },
     setEvents: value => { eventCatalog = value; },
@@ -560,6 +572,89 @@ test("library items can be dropped at a position or into a combined card", async
   await drop(view, template.parent, { item: { dataset: template.dataset, remove() {} }, from: template.parent, to: template.parent });
   assert.equal(grid.children.length, 2);
   assert.deepEqual(view.actionRequests, []);
+});
+
+for (const kind of ["card", "library", "page"]) {
+  test(`catalog refresh waits for an active ${kind} drag`, async () => {
+    const view = await fixture({ mappedAction: true, extraTiles: [extraValue(1, "Alpha")] });
+    await view.element("edit-profile").click();
+    const grid = view.element("custom-cards"), nav = view.element("page-navigation");
+    const source = kind === "library" ? libraryItems(view, "fields")[0].parent : kind === "page" ? nav : grid;
+    const instance = view.sortables.filter(item => item.target === source && !item.destroyed).at(-1);
+    const item = kind === "library" ? { dataset: source.children[0].dataset, remove() {} } :
+      kind === "page" ? nav.children[0] : { dataset: { tileId: grid.children[0].dataset.tileId } };
+    instance.options.onStart({ item });
+    assert.equal(view.document.body.classList.contains("editor-dragging"), true);
+    view.setFields([{ path: "vehicle.state.flight.instruments.speed", numeric: true, repeated: false }]);
+    view.changeActionCatalog();
+    await view.poll();
+    assert.equal(instance.destroyed, false);
+    assert.equal(view.document.body.classList.contains("editor-dragging"), true);
+    const event = kind === "page" ? { item, oldIndex: 0, newIndex: 1 } : {
+      item, from: source, to: grid, oldDraggableIndex: 0, newDraggableIndex: kind === "card" ? 1 : 0
+    };
+    await drop(view, source, event);
+    assert.equal(view.document.body.classList.contains("editor-dragging"), false);
+    assert.equal(view.document.body.classList.contains("dragging-from-library"), false);
+    assert.equal(instance.destroyed, true);
+    if (kind === "card") assert.equal(grid.children[1].dataset.tileId, item.dataset.tileId);
+    if (kind === "library") assert.equal(grid.children.length, 3);
+    if (kind === "page") assert.match(nav.children[1].textContent, /Flight/);
+    assert.ok(libraryItems(view, "fields").some(field =>
+      field.dataset.libraryKey === "field:vehicle.state.flight.instruments.speed"));
+  });
+}
+
+test("a cancelled drag still applies a deferred field catalogue refresh", async () => {
+  const view = await fixture({ mappedAction: true });
+  await view.element("edit-profile").click();
+  const item = libraryItems(view, "fields")[0], list = item.parent;
+  const instance = view.sortables.filter(entry => entry.target === list && !entry.destroyed).at(-1);
+  const dragged = { dataset: item.dataset, remove() {} };
+  instance.options.onStart({ item: dragged });
+  view.setFields([{ path: "vehicle.state.flight.instruments.speed", numeric: true, repeated: false }]);
+  await view.poll();
+  assert.equal(instance.destroyed, false);
+  await drop(view, list, { item: dragged, from: list, to: list });
+  assert.equal(view.document.body.classList.contains("dragging-from-library"), false);
+  assert.ok(libraryItems(view, "fields").some(field =>
+    field.dataset.libraryKey === "field:vehicle.state.flight.instruments.speed"));
+});
+
+test("full pages accept library drops that combine but roll back a full group", async () => {
+  const base = { size: "normal", decimals: 2, format: "auto", rules: [], widget: "value", field: "vehicle.state.shields.level" };
+  const group = (id, count) => ({ ...base, id, label: id, field: "", widget: "combined", size: "wide",
+    components: Array.from({ length: count }, (_, index) => ({ ...base, id: id + "-" + index, label: "Item" })) });
+  const tiles = [group("available", 1), group("full", 16),
+    ...Array.from({ length: 61 }, (_, index) => ({ ...base, id: "card-" + index, label: "Card " + index }))];
+  const view = await fixture({ mappedAction: true, extraTiles: tiles });
+  await view.element("edit-profile").click();
+  const grid = view.element("custom-cards");
+  assert.equal(grid.children.length, 64);
+  async function dropOnto(tab, targetIndex, name) {
+    const item = tab === "templates" ? presetCard(view, name) : libraryItems(view, tab)[0];
+    const list = item.parent;
+    const instance = view.sortables.filter(entry => entry.target === list && !entry.destroyed).at(-1);
+    const dragged = { dataset: item.dataset, remove() {} };
+    instance.options.onStart({ item: dragged });
+    view.pointAt(grid.children[targetIndex]);
+    await drop(view, list, { item: dragged, from: list, to: list });
+  }
+  await dropOnto("fields", 3);
+  assert.equal(grid.children.length, 64);
+  assert.equal(grid.children[3].children[1].children.length, 2);
+  view.element("undo-edit").click();
+  await dropOnto("fields", 1);
+  assert.equal(grid.children.length, 64);
+  assert.equal(grid.children[1].children[1].children.length, 2);
+  view.element("undo-edit").click();
+  await dropOnto("fields", 2);
+  assert.equal(grid.children.length, 64);
+  assert.equal(grid.children[2].children[1].children.length, 16);
+  assert.match(view.element("editor-error").textContent, /at most 16 items/);
+  await dropOnto("templates", 3, "Vehicle lights");
+  assert.equal(grid.children.length, 64);
+  assert.equal(grid.children[3].children[1].children.length, 3);
 });
 
 test("cards resize through the compact and mini sizes", async () => {
