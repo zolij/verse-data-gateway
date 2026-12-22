@@ -48,6 +48,62 @@ public sealed class MfdProfileTests : IDisposable
         Assert.Equal("{invalid", File.ReadAllText(path));
     }
 
+    [Theory]
+    [InlineData("mini", true)]
+    [InlineData("compact", true)]
+    [InlineData("large", true)]
+    [InlineData("extra-wide", true)]
+    [InlineData("full", true)]
+    [InlineData("tiny", false)]
+    public void TileSizesAcceptGridPresetsOnly(string size, bool valid)
+    {
+        var draft = Draft();
+        var tile = draft.Pages[0].Tiles[0] with { Size = size };
+        var combined = tile with { Id = Guid.NewGuid(), Field = "", Label = "Group", Widget = "combined",
+            Components = [tile with { Id = Guid.NewGuid() }] };
+        foreach (var candidate in new[] { tile, combined })
+        {
+            var profile = draft with { Pages = [draft.Pages[0] with { Tiles = [candidate] }] };
+            if (valid) profile.Validate();
+            else Assert.Throws<ArgumentException>(profile.Validate);
+        }
+    }
+
+    [Fact]
+    public void CombinedCardLayoutRoundTripsAndRejectsInvalidValues()
+    {
+        var draft = Draft();
+        var value = draft.Pages[0].Tiles[0];
+        var combined = value with { Id = Guid.NewGuid(), Field = "", Label = "Flight", Widget = "combined",
+            Size = "full", Layout = "horizontal", Components = [value] };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [combined] }] });
+        var restored = new MfdProfileStore(root).Get(saved.Id)!.Pages[0].Tiles[0];
+        Assert.Equal("full", restored.Size);
+        Assert.Equal("horizontal", restored.Layout);
+        (draft with { Pages = [draft.Pages[0] with { Tiles = [combined with { Layout = "vertical" }] }] }).Validate();
+        foreach (var invalid in new[] { combined with { Layout = "diagonal" }, value with { Layout = "horizontal" },
+            combined with { Components = [value with { Layout = "horizontal" }] } })
+            Assert.Throws<ArgumentException>(() => (draft with { Pages = [draft.Pages[0] with { Tiles = [invalid] }] }).Validate());
+    }
+
+    [Fact]
+    public void MigrationDoesNotRewriteTemplateWithCustomLayout()
+    {
+        var draft = Draft();
+        var value = new MfdTile { Id = Guid.NewGuid(), Field = "vehicle.state.lights_enabled",
+            Label = "Vehicle lights", Widget = "value", Size = "normal" };
+        var actions = new[] { "v_lights", "v_lights_on", "v_lights_off" }.Select((action, index) =>
+            new MfdTile { Id = Guid.NewGuid(), Field = "", Label = new[] { "Lights", "Lights On", "Lights Off" }[index],
+                Widget = "action", Size = "normal", Action = action });
+        var tile = new MfdTile { Id = Guid.NewGuid(), Field = "", Label = "Vehicle lights",
+            Widget = "combined", Size = "wide", Layout = "horizontal", Components = [value, .. actions] };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [tile] }] });
+        var restored = new MfdProfileStore(root).Get(saved.Id)!;
+        Assert.Equal(saved.Revision, restored.Revision);
+        Assert.Equal("horizontal", restored.Pages[0].Tiles[0].Layout);
+        Assert.Equal(4, restored.Pages[0].Tiles[0].Components!.Length);
+    }
+
     [Fact]
     public void CombinedTilesRoundTripAndRejectInvalidComponents()
     {
@@ -231,14 +287,42 @@ public sealed class MfdProfileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("vehicle.state.power.shield_generators")]
-    [InlineData("vehicle.state.power.shield_emitters")]
-    [InlineData("vehicle.state.shields.level")]
-    [InlineData("vehicle.state.shields.faces")]
-    public void ShieldControlMapsToRelatedFields(string field)
+    [InlineData("v_ifcs_gravity_compensation_toggle", "vehicle.state.flight.settings.ifcs_gravity_compensation")]
+    [InlineData("v_ifcs_toggle_gforce_safety", "vehicle.state.flight.settings.ifcs_g_safe")]
+    [InlineData("v_ifcs_vector_decoupling_toggle", "vehicle.state.flight.settings.ifcs_coupled")]
+    [InlineData("v_ifcs_throttle_swap_mode", "vehicle.state.flight.settings.ifcs_cruise_mode")]
+    [InlineData("v_ifcs_speed_limiter_toggle", "vehicle.state.flight.settings.ifcs_speed_limiter")]
+    [InlineData("v_ifcs_proximity_assist_toggle", "vehicle.state.flight.settings.ifcs_proximity_assist")]
+    [InlineData("v_ifcs_stability_toggle", "vehicle.state.flight.settings.ifcs_stability")]
+    [InlineData("v_ifcs_core_toggle", "vehicle.state.flight.settings.ifcs_core")]
+    [InlineData("v_ifcs_wind_compensation_toggle", "vehicle.state.flight.settings.ifcs_wind_compensation")]
+    [InlineData("v_ifcs_command_toggle", "vehicle.state.flight.settings.ifcs_command_behaviour")]
+    [InlineData("v_ifcs_toggle_esp", "vehicle.state.flight.settings.ifcs_esp")]
+    public void SdkIfcsControlsMapToAvailabilityAndActivity(string action, string field)
     {
-        Assert.Contains(field, MfdActions.FieldsForAction("v_power_toggle_shields"));
+        Assert.Equal(new[] { field + ".active", field + ".enabled" }, MfdActions.FieldsForAction(action));
+        Assert.All(MfdActions.FieldsForAction(action), path => Assert.True(FieldCatalog.All.ContainsKey(path)));
+    }
+
+    [Theory]
+    [InlineData("v_weapon_gimbals_state_toggle", "gimbals_locked")]
+    [InlineData("v_weapon_staggered_fire_toggle", "staggered_fire")]
+    [InlineData("v_weapon_pip_prec_line_toggle", "precision_lines")]
+    [InlineData("v_weapon_pip_combination_type_toggle", "use_single_pips")]
+    [InlineData("v_weapon_pip_toggle_lead_lag", "use_lag_pips")]
+    [InlineData("v_weapon_pip_fade_toggle", "use_fading_pips")]
+    [InlineData("v_weapon_ui_scale_toggle", "magnified_ui")]
+    public void SdkWeaponControlsMapToSettings(string action, string setting)
+    {
+        var field = "weapons.settings." + setting;
+        Assert.Equal(new[] { field }, MfdActions.FieldsForAction(action));
         Assert.True(FieldCatalog.All.ContainsKey(field));
+    }
+
+    [Fact]
+    public void ShieldToggleMapsToGeneratorPower()
+    {
+        Assert.Equal(new[] { "vehicle.state.power.shield_generators" }, MfdActions.FieldsForAction("v_power_toggle_shields"));
     }
 
     [Fact]
@@ -476,6 +560,22 @@ public sealed class MfdProfileTests : IDisposable
         var old = System.Text.Json.JsonSerializer.Deserialize<MfdProfile>(oldJson, WireJson.Options)!;
         Assert.Equal("auto", old.Pages[0].Tiles[0].Format);
         old.Validate();
+    }
+
+    [Fact]
+    public void SpeedConversionPersistsOnlyForTheSpeedField()
+    {
+        var draft = Draft();
+        var speed = draft.Pages[0].Tiles[0] with
+        {
+            Field = "vehicle.state.flight.instruments.speed", Format = "speed_kmh", Decimals = 1
+        };
+        var saved = Store.Create(draft with { Pages = [draft.Pages[0] with { Tiles = [speed] }] });
+        Assert.Equal("speed_kmh", Store.Get(saved.Id)!.Pages[0].Tiles[0].Format);
+        Assert.Throws<ArgumentException>(() => (draft with
+        {
+            Pages = [draft.Pages[0] with { Tiles = [speed with { Field = "vehicle.state.flight.instruments.altitude" }] }]
+        }).Validate());
     }
 
     [Theory]

@@ -4,152 +4,22 @@ const MfdWorkspace = (() => {
   const $ = id => document.getElementById(id);
   const limits = { profiles: 32, pages: 16, tiles: 64, components: 16, bytes: 512 * 1024 };
   const colors = ["neutral", "green", "amber", "red", "blue"];
-  const presets = [
-    { label: "Vehicle lights", description: "See and toggle exterior lights.", field: "vehicle.state.lights_enabled", actions: ["v_lights"], legacyActions: ["v_lights_on", "v_lights_off"] },
-    { label: "Landing gear", description: "See gear deployment and toggle it.", field: "vehicle.state.flight.state.gear", actions: ["v_toggle_landing_system"], legacyActions: ["v_deploy_landing_system", "v_retract_landing_system"] },
-    { label: "G-safe", description: "See and toggle G-force protection.", field: "vehicle.state.flight.settings.ifcs_g_safe.active", actions: ["v_ifcs_toggle_gforce_safety"], legacyActions: ["v_ifcs_gsafe_on", "v_ifcs_gsafe_off"], fields: [
-      ["vehicle.state.flight.settings.ifcs_g_safe.active", "G-safe"],
-      ["vehicle.state.flight.settings.ifcs_g_safe.enabled", "Available"]
-    ] },
-    { label: "Coupled flight", description: "See and toggle coupled flight.", field: "vehicle.state.flight.settings.ifcs_coupled.active", actions: ["v_ifcs_vector_decoupling_toggle"], legacyActions: ["v_ifcs_vector_decoupling_on", "v_ifcs_vector_decoupling_off"], fields: [
-      ["vehicle.state.flight.settings.ifcs_coupled.active", "Coupled flight"],
-      ["vehicle.state.flight.settings.ifcs_coupled.enabled", "Available"]
-    ] },
-    { label: "Master mode", description: "See the current mode and spool status; cycle modes.", field: "vehicle.state.master_mode.mode", actions: ["v_master_mode_cycle"], legacyActions: ["v_master_mode_set_scm"], fields: [
-      ["vehicle.state.master_mode.mode", "Master mode"],
-      ["vehicle.state.master_mode.spooled", "Spooled"]
-    ] },
-    { label: "Advanced HUD", description: "See and toggle the HUD for the current SCM or NAV mode.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
-    { label: "Flight light amplification", description: "See and toggle cockpit night vision.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
-    { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
-    { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
-      ["vehicle.state.quantum_travel.state", "Drive state"],
-      ["vehicle.state.quantum_travel.spool_ratio", "Spool"],
-      ["vehicle.state.quantum_travel.calibration_ratio", "Calibration"],
-      ["vehicle.state.quantum_travel.destination.display_name", "Destination"],
-      ["vehicle.state.quantum_travel.eta_seconds", "ETA (s)"],
-      ["vehicle.state.quantum_travel.remaining_distance_m", "Distance (m)"]
-    ] },
-    { label: "Thruster boost", description: "Monitor boost output and reserves.", field: "vehicle.state.flight.instruments.boost.engaged", actions: [], fields: [
-      ["vehicle.state.flight.instruments.boost.engaged", "Engaged"],
-      ["vehicle.state.flight.instruments.boost.output", "Output"],
-      ["vehicle.state.flight.instruments.boost.reserves", "Reserves"],
-      ["vehicle.state.flight.instruments.boost.critical", "Critical"]
-    ] },
-    { label: "Actor vitals", description: "Monitor health, blood oxygen, nutrition and other vital signs.", field: "actor.vitals.health.current", actions: [], fields: [
-      ["actor.vitals.health.current", "Health"],
-      ["actor.vitals.oxygen.current", "Blood oxygen"],
-      ["actor.vitals.hunger.current", "Hunger"],
-      ["actor.vitals.thirst.current", "Hydration"],
-      ["actor.vitals.body_temperature.current", "Temperature (C)"],
-      ["actor.vitals.heart_rate", "Heart rate (bpm)"]
-    ], requires: [
-      ["actor.vitals.health.max", "Health maximum"], ["actor.vitals.oxygen.max", "Blood oxygen maximum"],
-      ["actor.vitals.hunger.max", "Hunger maximum"], ["actor.vitals.thirst.max", "Hydration maximum"]
-    ] },
-    { label: "Fuel reserves", description: "Monitor hydrogen and quantum fuel.", field: "vehicle.state.flight.instruments.hydrogen_fuel", actions: [], fields: [
-      ["vehicle.state.flight.instruments.hydrogen_fuel", "Hydrogen"],
-      ["vehicle.state.flight.instruments.quantum_fuel", "Quantum"]
-    ] },
-    { label: "Vehicle condition", description: "Monitor overall health and shield strength.", field: "vehicle.state.health", actions: [], fields: [
-      ["vehicle.state.health", "Hull and items"],
-      ["vehicle.state.shields.level", "Shield level"],
-      ["vehicle.state.shields.faces", "Shield faces", "list"]
-    ] },
-    { label: "Flight instruments", description: "Monitor speed, altitude, heading and G-force.", field: "vehicle.state.flight.instruments.speed", actions: [], fields: [
-      ["vehicle.state.flight.instruments.speed", "Speed (m/s)"],
-      ["vehicle.state.flight.instruments.altitude", "Altitude (m)"],
-      ["vehicle.state.flight.instruments.radar_altitude", "Radar altitude (m)"],
-      ["vehicle.state.flight.instruments.vertical_speed_indicator", "Vertical speed (m/s)"],
-      ["vehicle.state.flight.instruments.heading", "Heading (degrees)"],
-      ["vehicle.state.flight.instruments.g_meter.current", "G-force"],
-      ["vehicle.state.flight.instruments.g_meter.max", "Peak G-force"]
-    ] },
-    { label: "Actor environment", description: "Monitor the atmosphere, radiation and gravity around you.", field: "actor.environment.external_temperature", actions: [], fields: [
-      ["actor.environment.external_temperature", "External temperature (C)"],
-      ["actor.environment.ambient_radiation_rate", "Radiation rate"],
-      ["actor.environment.breathable_atmosphere", "Breathable atmosphere"],
-      ["actor.vitals.gravity", "Gravity (G)"],
-      ["actor.vitals.pressure", "Pressure (atm)"]
-    ] },
-    { label: "Tracked contract", description: "See the tracked contract, objective and progress.", field: "actor.state.tracked_contract.details.title", actions: [], fields: [
-      ["actor.state.tracked_contract.details.title", "Contract"],
-      ["actor.state.tracked_contract.details.giver_name", "Giver"],
-      ["actor.state.tracked_contract.details.current_objective.text", "Objective"],
-      ["actor.state.tracked_contract.details.objectives_completed", "Completed"],
-      ["actor.state.tracked_contract.details.objectives_total", "Total"],
-      ["actor.state.tracked_contract.details.ends_at_unix_ms", "Expires (UTC)"]
-    ] }
-  ];
-  const starters = {
-    flight: {
-      name: "Flight deck",
-      description: "Flight instruments, fuel, vehicle condition and essential ship controls.",
-      presets: ["Flight instruments", "Fuel reserves", "Vehicle condition", "Landing gear", "Vehicle lights", "System power"]
-    },
-    actor: {
-      name: "Life support",
-      description: "Your vital signs and the environment around you.",
-      presets: ["Actor vitals", "Actor environment"]
-    },
-    empty: { name: "My MFD", description: "Start with an empty page and choose every instrument yourself.", presets: [] }
-  };
-  const presetActionLabels = {
-    v_lights: "Toggle", v_lights_on: "On", v_lights_off: "Off",
-    v_toggle_landing_system: "Toggle", v_deploy_landing_system: "Deploy", v_retract_landing_system: "Retract",
-    v_ifcs_gsafe_on: "On", v_ifcs_gsafe_off: "Off", v_ifcs_toggle_gforce_safety: "Toggle",
-    v_ifcs_vector_decoupling_on: "Decoupling on", v_ifcs_vector_decoupling_off: "Decoupling off",
-    v_ifcs_vector_decoupling_toggle: "Toggle",
-    v_master_mode_cycle: "Cycle", v_master_mode_set_scm: "Set SCM",
-    v_flight_advanced_hud_on: "On", v_flight_advanced_hud_toggle: "Toggle",
-    v_light_amplification_on: "On", v_light_amplification_toggle: "Toggle",
-    v_power_set_weapons_on: "On", v_power_set_weapons_off: "Off", v_power_toggle_weapons: "Toggle",
-    v_power_toggle_shields: "Toggle", v_power_toggle_thrusters: "Toggle"
-  };
-  const presetBooleanLabels = {
-    "Vehicle lights": ["On", "Off"],
-    "G-safe": ["Active", "Inactive"],
-    "Coupled flight": ["Coupled", "Decoupled"],
-    "Advanced HUD": ["On", "Off"],
-    "Flight light amplification": ["On", "Off"],
-    "System power": ["On", "Off"]
-  };
-  const masterField = "vehicle.state.master_mode.mode";
-  const hudScm = "vehicle.state.flight.settings.advanced_hud_enabled_scm";
-  const hudNav = "vehicle.state.flight.settings.advanced_hud_enabled_nav";
-  const powerFields = [
-    ["vehicle.state.power.weapons", "Weapons"],
-    ["vehicle.state.power.shield_generators", "Shield generator"],
-    ["vehicle.state.power.shield_emitters", "Shield emitter"],
-    ["vehicle.state.power.engines", "Engines"]
-  ];
-  function presetFields(preset) {
-    return preset.kind === "hud" ? [[masterField, "Master mode"], [hudScm, "SCM"], [hudNav, "NAV"]] :
-      preset.kind === "power" ? powerFields : preset.fields ?? [[preset.field, preset.label]];
-  }
-  function groupKind(tile) {
-    if (tile.widget !== "combined") return null;
-    const fields = tile.components.filter(item => item.widget === "value").map(item => item.field);
-    const controls = tile.components.filter(item => item.widget === "action").map(item => item.action);
-    if (tile.label === "Advanced HUD" && tile.components.length === 4 &&
-        [masterField, hudScm, hudNav].every(field => fields.filter(value => value === field).length === 1) &&
-        controls.length === 1 && controls[0] === "v_flight_advanced_hud_toggle") return "hud";
-    if (tile.label === "System power" && tile.components.length === 7 &&
-        powerFields.every(([field]) => fields.filter(value => value === field).length === 1) &&
-        powerFields.slice(1, 3).every(([field]) =>
-          !tile.components.find(item => item.field === field).format || tile.components.find(item => item.field === field).format === "auto") &&
-        ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"].every(action =>
-          controls.filter(value => value === action).length === 1)) return "power";
-    return null;
-  }
+  const { presets, starters, presetActionLabels, presetBooleanLabels, masterField, hudScm, hudNav, powerFields,
+    presetFields, groupKind, actionLabel } = MfdPresets;
+  const model = MfdEditorModel;
   let getToken, repaint;
   let catalog = [], actions = [], actionLibrary = [], actionError = "", libraryError = "", fieldCatalogError = "", eventCatalogError = "", summaries = [], saved = null, draft = null, pageId = null;
   let actionFeedback = new Map(), actionPending = new Set(), selectedStarter = "flight";
   let cards = new Map(), groups = new Map(), busy = false, polling = false, etag = null, epoch = 0, viewVersion = 0;
-  let tileId = null, tileParent = null, selectedGroup = null, preference = null;
+  let preference = null;
   let preferenceWarning = "";
   let triggerEvents = [];
   const eventCursor = MfdPageTriggers.createCursor();
+  // Editor state: the selected card, open panels and the undo stack of { draft, pageId, selection } snapshots.
+  let selection = null, libraryOpen = false, inspectorOpen = false, coalesce = null, toastTimer = null, layoutLists = [];
+  let deferredCatalogRender = false, deferredFullRender = false;
+  const editHistory = model.history(100);
+  let library, inspector, dnd;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -171,13 +41,7 @@ const MfdWorkspace = (() => {
     const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
-  function presetTile(preset) {
-    const base = () => ({ id: uuid(), size: "normal", decimals: 2, format: "auto", rules: [] });
-    return { ...base(), field: "", label: preset.label, widget: "combined", size: "wide", components: [
-      ...presetFields(preset).map(([field, name, widget = "value"]) => ({ ...base(), field, label: name, widget })),
-      ...preset.actions.map(action => ({ ...base(), field: "", label: actionLabel(action), widget: "action", action }))
-    ] };
-  }
+  const presetTile = preset => MfdPresets.presetTile(preset, uuid);
   function renderStarter() {
     const starter = starters[selectedStarter];
     for (const id of Object.keys(starters))
@@ -200,7 +64,6 @@ const MfdWorkspace = (() => {
     $("starter-missing-details").hidden = !missing.size;
   }
   const readable = MfdPresentation.readable;
-  const actionLabel = name => readable(name.replace(/^v_/, ""));
   function label(path) {
     return path.split(".").filter(part => !["state", "flight", "instruments", "actor", "vehicle"].includes(part))
       .map(readable).join(" / ").slice(0, 80);
@@ -232,9 +95,13 @@ const MfdWorkspace = (() => {
     const editing = draft !== null;
     MfdFocus.update(!busy && !editing && !!saved, !editing && !!saved);
     $("dashboard").classList.toggle("editing", editing);
-    $("editor-actions").hidden = !editing;
-    $("editor-toolbar").hidden = !editing;
-    $("field-library").hidden = !editing;
+    $("dashboard").classList.toggle("inspector-open", editing && inspectorOpen);
+    $("editor-bar").hidden = !editing;
+    $("editor-library").hidden = !editing || !libraryOpen;
+    $("editor-inspector").hidden = !editing;
+    $("editor-hint").hidden = !editing;
+    $("add-page").hidden = !editing;
+    $("library-toggle").setAttribute("aria-expanded", String(editing && libraryOpen));
     $("workspace-message").setAttribute("aria-busy", String(busy));
     for (const button of document.querySelectorAll("#dashboard [data-action]")) button.disabled = busy;
     $("profile-select").disabled = busy;
@@ -246,23 +113,29 @@ const MfdWorkspace = (() => {
     $("empty-create").disabled = $("new-profile").disabled;
     $("empty-edit").disabled = $("edit-profile").disabled;
     $("import-profile").disabled = busy || editing || summaries.length >= limits.profiles;
-    $("add-page").disabled = busy || (draft?.pages.length ?? 0) >= limits.pages;
+    $("add-page").disabled = $("duplicate-page").disabled = busy || (draft?.pages.length ?? 0) >= limits.pages;
     $("delete-page").disabled = busy || (draft?.pages.length ?? 0) <= 1;
-    const index = draft?.pages.findIndex(item => item.id === pageId) ?? -1;
-    $("page-before").disabled = busy || index <= 0;
-    $("page-after").disabled = busy || index < 0 || index >= (draft?.pages.length ?? 0) - 1;
+    const pageIndex = draft?.pages.findIndex(item => item.id === pageId) ?? -1;
+    $("move-page-left").disabled = busy || pageIndex <= 0;
+    $("move-page-right").disabled = busy || pageIndex < 0 || pageIndex >= draft.pages.length - 1;
+    $("undo-edit").disabled = busy || !editing || !editHistory.canUndo;
+    $("redo-edit").disabled = busy || !editing || !editHistory.canRedo;
+    $("draft-state").textContent = editHistory.canUndo ? "UNSAVED CHANGES" : saved ? "NO CHANGES" : "NEW / NOT SAVED";
+    $("draft-state").classList.toggle("changed", editHistory.canUndo || !saved);
     document.querySelector(".workspace-body").classList.toggle("editing", editing);
-    for (const input of document.querySelectorAll("#editor-toolbar input")) input.disabled = busy;
-    for (const element of document.querySelectorAll(".tile-controls button, .combined-settings input, .combined-settings select, .combined-settings button, #field-results button, #preset-results button, #page-navigation button"))
+    document.querySelector(".workspace-body").classList.toggle("library-open", editing && libraryOpen);
+    for (const input of document.querySelectorAll("#editor-bar input, #page-settings input")) input.disabled = busy;
+    for (const element of document.querySelectorAll(".card-toolbar button, #library-results button, #page-navigation button"))
       element.disabled = busy;
-    for (const button of document.querySelectorAll("#action-results button"))
-      button.disabled = busy || button.dataset.enabled !== "true";
+    const settings = document.querySelector("#tile-settings fieldset");
+    if (settings) settings.disabled = busy;
+    dnd?.disable(busy);
   }
   async function run(operation) {
     if (busy) return;
     const active = document.activeElement;
-    const focusTile = active?.closest("[data-tile-id]")?.dataset.tileId;
-    const focusLabel = active?.getAttribute("aria-label");
+    const focusTile = active?.closest?.("[data-tile-id]")?.dataset.tileId;
+    const focusLabel = active?.getAttribute?.("aria-label");
     viewVersion++;
     busy = true;
     controls();
@@ -272,12 +145,8 @@ const MfdWorkspace = (() => {
       if (error.status === 412 && draft) $("conflict-actions").hidden = false;
     } finally {
       busy = false; controls(); repaint?.();
-      if (focusTile && focusLabel && !$("tile-dialog").open) {
-        const target = $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`);
-        const menu = target?.closest(".tile-menu");
-        if (menu) menu.open = true;
-        target?.focus();
-      }
+      if (focusTile && focusLabel)
+        $("custom-cards").querySelector(`[data-tile-id="${CSS.escape(focusTile)}"] [aria-label="${CSS.escape(focusLabel)}"]`)?.focus();
     }
   }
   function remember() {
@@ -301,7 +170,7 @@ const MfdWorkspace = (() => {
     }
     select.value = saved?.id ?? (draft ? "draft" : "");
   }
-  function render() {
+  function render({ panels = true } = {}) {
     renderProfiles();
     const current = profile();
     if (current && !current.pages.some(item => item.id === pageId)) pageId = current.pages[0].id;
@@ -313,36 +182,150 @@ const MfdWorkspace = (() => {
       button.setAttribute("aria-pressed", String(item.id === pageId));
       button.addEventListener("click", () => {
         if (busy || item.id === pageId) return;
-        if (draft && !window.confirm("Keep editing and switch pages? Changes remain in this unsaved draft.")) return;
         viewVersion++;
         pageId = item.id;
+        selection = null;
+        coalesce = null;
         render();
         remember();
       });
       $("page-navigation").append(button);
     }
     $("page-title").textContent = page()?.name ?? "Your flight deck";
-    $("display-mode").textContent = draft ? "LAYOUT EDITOR / UNSAVED DRAFT" : "LIVE INSTRUMENTS";
+    $("display-mode").textContent = draft ? "LAYOUT EDITOR / " + (page()?.tiles.length ?? 0) + " OF " + limits.tiles + " CARDS" : "LIVE INSTRUMENTS";
     if (draft) {
-      $("profile-name").value = draft.name;
-      $("page-name").value = page().name;
+      if (document.activeElement !== $("profile-name")) $("profile-name").value = draft.name;
+      if (document.activeElement !== $("page-name")) $("page-name").value = page().name;
+      $("page-settings-title").textContent = page().name;
     }
     renderTriggers();
-    $("empty-display").hidden = !!page()?.tiles.length;
-    $("empty-display").querySelector("h3").textContent = !current ? "Create your first MFD." : draft ? "Choose your instruments." : "This page is a blank canvas.";
+    $("empty-display").hidden = !!page()?.tiles.length || !!draft;
+    $("empty-display").querySelector("h3").textContent = !current ? "Create your first MFD." : "This page is a blank canvas.";
     $("empty-display").querySelector("p").textContent = !current ? "Choose the data and controls that matter to you." :
-      draft ? "Add a field, control or combined template from the library." : "Select Edit layout to add your own telemetry tiles.";
+      "Select Edit layout to add your own telemetry tiles.";
     $("empty-create").hidden = !!current;
     $("empty-edit").hidden = !current || !!draft;
-    $("empty-add").hidden = !draft;
-    $("library-jump").hidden = !draft;
     cards = new Map();
     groups = new Map();
+    layoutLists = [];
+    if (selection && !(page() && model.locate(page(), selection))) selection = null;
+    if (!draft) selection = null;
     $("custom-cards").replaceChildren();
-    if (!page()?.tiles.some(tile => tile.id === selectedGroup && tile.widget === "combined")) selectedGroup = null;
     for (const tile of page()?.tiles ?? []) $("custom-cards").append(renderCard(tile));
+    if (draft) {
+      dnd.bindLayout($("custom-cards"), layoutLists);
+      dnd.bindPages($("page-navigation"));
+      if (panels) renderPanels();
+      else library.renderTarget();
+    } else dnd?.unbind();
     controls();
     repaint?.();
+  }
+  function renderPanels() {
+    if (!draft) return;
+    inspector.render();
+    const lists = library.render();
+    if (libraryOpen) dnd.bindLibrary(lists);
+  }
+
+  const flightToggles = {
+    v_ifcs_vector_decoupling_toggle: "ifcs_coupled",
+    v_ifcs_toggle_esp: "ifcs_esp",
+    v_ifcs_gravity_compensation_toggle: "ifcs_gravity_compensation",
+    v_ifcs_toggle_gforce_safety: "ifcs_g_safe",
+    v_ifcs_throttle_swap_mode: "ifcs_cruise_mode",
+    v_ifcs_speed_limiter_toggle: "ifcs_speed_limiter",
+    v_ifcs_proximity_assist_toggle: "ifcs_proximity_assist",
+    v_ifcs_stability_toggle: "ifcs_stability",
+    v_ifcs_core_toggle: "ifcs_core",
+    v_ifcs_wind_compensation_toggle: "ifcs_wind_compensation",
+    v_ifcs_command_toggle: "ifcs_command_behaviour"
+  };
+  const toggleBindings = {
+    v_lights: { field: "vehicle.state.lights_enabled" },
+    v_power_toggle_weapons: { field: "vehicle.state.power.weapons" },
+    v_power_toggle_shields: { field: "vehicle.state.power.shield_generators" },
+    v_power_toggle_thrusters: { field: "vehicle.state.power.engines" },
+    v_toggle_landing_system: { field: "vehicle.state.flight.state.gear", kind: "deployment" },
+    v_vtol_toggle: { field: "vehicle.state.flight.state.vtol", kind: "deployment" },
+    v_toggle_all_doors: { field: "vehicle.state.doors.open_state", kind: "doors" },
+    v_toggle_all_doorlocks: { field: "vehicle.state.doors.lock_state", kind: "locks" },
+    v_weapon_gimbals_state_toggle: { field: "weapons.settings.gimbals_locked", invert: true, switchLabel: "Gimbals free" },
+    v_weapon_staggered_fire_toggle: { field: "weapons.settings.staggered_fire" },
+    v_weapon_pip_prec_line_toggle: { field: "weapons.settings.precision_lines" },
+    v_weapon_pip_combination_type_toggle: { field: "weapons.settings.use_single_pips" },
+    v_weapon_pip_toggle_lead_lag: { field: "weapons.settings.use_lag_pips" },
+    v_weapon_pip_fade_toggle: { field: "weapons.settings.use_fading_pips" },
+    v_weapon_ui_scale_toggle: { field: "weapons.settings.magnified_ui" }
+  };
+  const cockpitLight = "vehicle.state.flight.settings.flight_light_amplification";
+  const turretLight = "turret.light_amplification";
+  const allPowerFields = ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators",
+    "sensors", "shield_generators", "shield_emitters"].map(name => "vehicle.state.power." + name);
+  for (const [action, setting] of Object.entries(flightToggles)) {
+    const path = "vehicle.state.flight.settings." + setting;
+    toggleBindings[action] = { field: path + ".active", availability: path + ".enabled",
+      ...(setting === "ifcs_coupled" ? { invert: true, switchLabel: "Decoupling" } : {}) };
+  }
+
+  function toggleBinding(parent, action) {
+    if (!parent || !action || action.widget !== "action") return null;
+    if (groupKind(parent) !== "power" && parent.components.filter(item => item.widget === "action").length !== 1)
+      return null;
+    const binding = action.action === "v_power_toggle"
+      ? { field: allPowerFields[0], kind: "allPower" } : action.action === "v_light_amplification_toggle"
+      ? { field: parent.components.some(item => item.field === cockpitLight) ? cockpitLight : turretLight, kind: "light" }
+      : toggleBindings[action.action];
+    if (binding?.kind === "allPower" &&
+        !allPowerFields.every(field => parent.components.filter(item => item.widget === "value" && item.field === field).length === 1))
+      return null;
+    return binding && parent.components.filter(item => item.widget === "value" && item.field === binding.field).length === 1
+      ? binding : null;
+  }
+
+  function toggleState(binding, snapshot, selected, online, elapsed) {
+    const fresh = path => {
+      const field = snapshot?.fields?.[path];
+      return online && selected.has(path) && field && !field.last_known &&
+        Number.isFinite(field.age_ms) && field.age_ms + elapsed < 2000 ? field.value : null;
+    };
+    if (binding.availability) {
+      const enabled = fresh(binding.availability);
+      if (enabled === false) return { observed: "unknown", reason: "Not available on this vehicle" };
+      if (enabled !== true) return { observed: "unknown", reason: "Waiting for current availability" };
+    }
+    if (binding.kind === "allPower") {
+      const values = allPowerFields.map(fresh);
+      if (!values.every(value => typeof value === "boolean"))
+        return { observed: "unknown", reason: "Waiting for all current power states" };
+      return { observed: values.every(Boolean) ? "on" : "mixed" };
+    }
+    if (binding.kind === "light") {
+      const frameAge = snapshot?.last_frame_age_ms;
+      const context = snapshot?.light_amplification_context;
+      const path = context === "turret" ? turretLight : context === "cockpit" ? cockpitLight : null;
+      const value = path && selected.has(cockpitLight) && selected.has(turretLight) &&
+        Number.isFinite(frameAge) && frameAge + elapsed < 2000 ? fresh(path) : null;
+      return typeof value === "boolean"
+        ? { observed: value ? "on" : "off", value, context }
+        : { observed: "unknown", reason: "Waiting for current seat light amplification" };
+    }
+    const value = fresh(binding.field);
+    if (binding.kind) {
+      const states = {
+        deployment: {
+          VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED: "off", VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED: "on",
+          VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING: "transition", VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING: "transition"
+        },
+        doors: { DOOR_OPEN_STATE_CLOSED: "off", DOOR_OPEN_STATE_OPENED: "on" },
+        locks: { DOOR_LOCK_STATE_UNLOCKED: "off", DOOR_LOCK_STATE_LOCKED: "on" }
+      }[binding.kind];
+      const observed = states[value] ?? "unknown";
+      return { observed, reason: observed === "transition" ? "Deployment in transition" :
+        observed === "unknown" ? "Waiting for current control state" : "" };
+    }
+    const observed = typeof value === "boolean" ? (binding.invert ? !value : value) ? "on" : "off" : "unknown";
+    return { observed, reason: binding.availability && observed === "unknown" ? "Waiting for current control state" : "" };
   }
 
   function renderCard(tile, parent = null) {
@@ -352,30 +335,20 @@ const MfdWorkspace = (() => {
       if (tile.widget === "combined") {
         card.classList.add("combined-card");
         card.append(node("span", "instrument-label", tile.label));
-        if (draft) {
-          const settings = node("div", "combined-settings");
-          const name = node("input");
-          name.value = tile.label;
-          name.maxLength = 80;
-          name.setAttribute("aria-label", "Combined card label");
-          name.addEventListener("input", () => { if (!busy) tile.label = name.value; });
-          const size = node("select");
-          size.setAttribute("aria-label", "Combined card size");
-          for (const value of ["normal", "wide", "large"]) size.append(new Option(readable(value), value));
-          size.value = tile.size;
-          size.addEventListener("change", () => { if (!busy) { tile.size = size.value; render(); } });
-          const select = node("button", "", selectedGroup === tile.id ? "ADDING HERE" : "ADD COMPONENTS HERE");
-          select.type = "button";
-          select.setAttribute("aria-pressed", String(selectedGroup === tile.id));
-          select.addEventListener("click", () => run(() => {
-            selectedGroup = selectedGroup === tile.id ? null : tile.id;
-            render(); renderLibrary();
-          }));
-          settings.append(name, size, select);
-          card.append(settings);
-        }
         const components = node("div", "combined-components");
+        if (tile.layout) components.classList.add("layout-" + tile.layout);
         const kind = groupKind(tile);
+        const paired = !draft && tile.components.map(item => toggleBinding(tile, item)).find(Boolean);
+        let aggregate = null;
+        if (paired && kind !== "power")
+          components.classList.add("state-control");
+        if (paired?.kind === "allPower") {
+          aggregate = node("div", "combined-component state-primary");
+          const value = node("strong", "instrument-value", "Unknown");
+          value.id = "aggregate-value-" + tile.id;
+          aggregate.append(node("span", "instrument-label", "All power systems"), value);
+          components.append(aggregate);
+        }
         if (kind === "power" && !draft) {
           components.classList.add("power-components");
           for (const [title, fields, action] of [
@@ -383,34 +356,43 @@ const MfdWorkspace = (() => {
             ["Shields", [powerFields[1][0], powerFields[2][0]], "v_power_toggle_shields"],
             ["Engines", [powerFields[3][0]], "v_power_toggle_thrusters"]
           ]) {
-            const row = node("section", "power-row");
+            const row = node("section", "power-row state-control");
             row.append(node("span", "instrument-label", title));
             const values = node("div", "power-values");
             for (const field of fields) {
               const child = tile.components.find(item => item.field === field);
               const valueCard = renderCard(child, tile);
-              if (fields.length > 1 || child.label.trim().toLowerCase() === title.toLowerCase())
+              if (fields.length === 1 && child.label.trim().toLowerCase() === title.toLowerCase())
                 valueCard.classList.add("power-single-value");
-              if (fields.length > 1 && field !== fields[0]) valueCard.hidden = true;
               values.append(valueCard);
             }
             row.append(values, renderCard(tile.components.find(child => child.action === action), tile));
             components.append(row);
           }
         } else {
-          for (const child of tile.components) components.append(renderCard(child, tile));
+          for (const child of tile.components) {
+            const childCard = renderCard(child, tile);
+            if (paired && child.widget !== "action")
+              childCard.classList.add(paired.kind !== "allPower" && child.field === paired.field ? "state-primary" : "state-detail");
+            components.append(childCard);
+          }
         }
         card.append(components);
         const summary = node("span", "combined-summary");
         summary.id = "combined-summary-" + tile.id;
         summary.setAttribute("role", "status");
         card.append(summary);
-        groups.set(tile.id, { tile, summary, kind });
-        if (draft) addTileControls(card, tile);
+        groups.set(tile.id, { tile, summary, kind, card, aggregate });
+        if (draft) {
+          components.dataset.parentId = tile.id;
+          layoutLists.push(components);
+          decorate(card, tile, null);
+        }
         return card;
       }
       const compactAction = !!parent && tile.widget === "action";
       const value = compactAction ? null : node(tile.widget === "list" ? "div" : "strong", "instrument-value", "Unknown");
+      if (value) value.id = "instrument-value-" + tile.id;
       const meta = node("span", "instrument-meta", "Waiting for telemetry");
       if (!compactAction) {
         if (!parent || draft || tile.label.trim().toLowerCase() !== parent.label.trim().toLowerCase())
@@ -435,6 +417,15 @@ const MfdWorkspace = (() => {
           actionButton.setAttribute("aria-label", (buttonLabel === tile.label ? tile.label : buttonLabel + " / " + tile.label) +
             (tile.hold_ms != null ? ", hold " + tile.hold_ms + " milliseconds" : ""));
           actionButton.setAttribute("aria-describedby", meta.id + " combined-summary-" + parent.id);
+          const binding = !draft && toggleBinding(parent, tile);
+          if (binding) {
+            actionButton.classList.add("state-toggle");
+            actionButton.dataset.observed = "unknown";
+            if (binding.switchLabel) actionButton.setAttribute("aria-label", binding.switchLabel + " / Toggle");
+            const observed = parent.components.find(item => item.field === binding.field);
+            actionButton.setAttribute("aria-describedby", (binding.kind === "allPower" ? "aggregate-value-" + parent.id :
+              "instrument-value-" + observed.id) + " " + meta.id + " combined-summary-" + parent.id);
+          }
         }
         feedback = node("span", "game-action-result");
         feedback.setAttribute("role", "status");
@@ -468,7 +459,7 @@ const MfdWorkspace = (() => {
           card.append(actionButton, node("span", "game-action-result"), feedback);
         }
       }
-      if (draft) addTileControls(card, tile, parent);
+      if (draft) decorate(card, tile, parent);
       cards.set(tile.id, { tile, card, value, meta, actionButton, feedback, parent });
       return card;
   }
@@ -510,13 +501,13 @@ const MfdWorkspace = (() => {
       checkbox.addEventListener("change", () => {
         if (busy || !draft) return;
         let accepted = true;
-        if (checkbox.checked)
-          accepted = MfdPageTriggers.assign(draft.pages, pageId, type, (oldPage, newPage) =>
-            window.confirm('Move "' + readable(type) + '" from "' + oldPage.name + '" to "' + newPage.name +
-              '"? The old page will lose this trigger. Save display to publish the change.'));
-        else page().trigger_events = (page().trigger_events ?? []).filter(event => event !== type);
-        renderTriggers();
-        controls();
+        edit(() => {
+          if (checkbox.checked)
+            accepted = MfdPageTriggers.assign(draft.pages, pageId, type, (oldPage, newPage) =>
+              window.confirm('Move "' + readable(type) + '" from "' + oldPage.name + '" to "' + newPage.name +
+                '"? The old page will lose this trigger. Save display to publish the change.'));
+          else page().trigger_events = (page().trigger_events ?? []).filter(event => event !== type);
+        });
         $("trigger-options").querySelector('[data-event="' + CSS.escape(type) + '"]')?.focus();
         notice(accepted ? "Page triggers updated in the draft. Save display to activate them." : "Trigger unchanged.");
       });
@@ -543,24 +534,31 @@ const MfdWorkspace = (() => {
     for (const { tile, card, value, meta, actionButton, feedback, parent } of cards.values()) {
       if (actionButton) {
         const action = actions.find(item => item.action_name === tile.action);
-        const gear = tile.action === "v_toggle_landing_system" && parent?.components.some(item => item.field === "vehicle.state.flight.state.gear")
+        const binding = !draft && toggleBinding(parent, tile);
+        const state = binding && toggleState(binding, snapshot, selected, online, elapsed);
+        const gear = tile.action === "v_toggle_landing_system" &&
+          parent?.components.some(item => item.field === "vehicle.state.flight.state.gear")
           ? snapshot?.fields?.["vehicle.state.flight.state.gear"]?.value : null;
-        const transitioning = gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" ||
+        const gearTransition = gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" ||
           gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING";
-        actionButton.title = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
+        const reason = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
           !action.enabled ? "Enable the matching field on the PC" :
           tile.hold_ms != null && !action.holdable ? "This action no longer supports holding" :
-          transitioning ? "Landing gear is in transition" :
+          state?.reason ? state.reason :
+          gearTransition ? "Landing gear is in transition" :
           busy || actionPending.has(tile.id) ? "Control busy" : "";
-        actionButton.disabled = !!actionButton.title;
+        actionButton.disabled = !!reason;
+        actionButton.title = reason || (actionButton.classList.contains("state-toggle") ? actionButton.getAttribute("aria-label") : "");
         const message = actionPending.has(tile.id) ? "SENDING" : actionFeedback.get(tile.id) ?? "";
         if (feedback.textContent !== message) feedback.textContent = message;
+        feedback.dataset.detail = message === "SENDING" || message === "ACCEPTED / CHECK GAME STATE" ? "routine" : "warning";
       }
       if (tile.widget === "action") {
         const available = actionButton && !actionButton.disabled;
         if (value) value.textContent = draft ? "CONTROL" : available ? "READY" : "UNAVAILABLE";
         meta.textContent = parent ? (!draft && online && !available ? actionButton?.title || "Action unavailable" : "") :
           draft ? "Configure before saving" : available ? "GAME ACTION" : actionButton?.title || "Action unavailable";
+        meta.dataset.detail = available || actionButton?.title === "Control busy" ? "routine" : "warning";
         card.dataset.state = draft || available ? "live" : "unavailable";
         continue;
       }
@@ -577,6 +575,7 @@ const MfdWorkspace = (() => {
         delete value.dataset.signature;
         value.textContent = !selected.has(tile.field) ? "Not selected" : "Unknown";
         meta.textContent = !selected.has(tile.field) ? "Enable this field in PC settings" : online ? "No value received" : "Waiting / offline";
+        meta.dataset.detail = "warning";
         card.dataset.state = "unavailable";
         continue;
       }
@@ -625,51 +624,44 @@ const MfdWorkspace = (() => {
       if (invalidTimestamp && !rule) meta.textContent = "INVALID UTC TIMESTAMP / " + meta.textContent;
       card.dataset.state = !online ? "offline" : field.last_known ? "last-known" :
         field.value === null || (needsMaximum || invalidTimestamp) && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
+      meta.dataset.detail = card.dataset.state === "live" && !(history && snapshot.events_dropped > 0) ? "routine" : "warning";
     }
-    for (const { tile, summary, kind } of groups.values()) {
-      if (kind === "power" && !draft) {
-        const [generator, emitter] = powerFields.slice(1, 3).map(([field]) => snapshot?.fields?.[field]);
-        const shield = cards.get(tile.components.find(component => component.field === powerFields[1][0]).id);
-        const shieldFieldsSelected = powerFields.slice(1, 3).every(([field]) => selected.has(field));
-        shield.card.dataset.color = "neutral";
-        if (!shieldFieldsSelected || !generator || !emitter) {
-          shield.value.textContent = shieldFieldsSelected ? "Unknown" : "Not selected";
-          shield.meta.textContent = shieldFieldsSelected ? online ? "No value received" : "Waiting / offline" :
-            "Enable both shield power fields in PC settings";
-          shield.card.dataset.state = "unavailable";
-        } else {
-          const age = Number.isFinite(generator.age_ms) && Number.isFinite(emitter.age_ms)
-            ? Math.max(generator.age_ms, emitter.age_ms) + elapsed : NaN;
-          const valid = typeof generator.value === "boolean" && typeof emitter.value === "boolean";
-          shield.value.textContent = !valid ? "Unknown" : generator.value !== emitter.value ? "Mixed" : generator.value ? "On" : "Off";
-          const state = !online ? "OFFLINE / LAST KNOWN" : generator.last_known || emitter.last_known ? "LAST KNOWN" :
-            !valid ? "UNKNOWN" : !Number.isFinite(age) ? "AGE UNKNOWN" : age >= 2000 ? "STALE" : "LIVE";
-          shield.meta.textContent = state + " / " + ageText(age);
-          shield.card.dataset.state = !valid ? "unavailable" : !online ? "offline" : generator.last_known || emitter.last_known ? "last-known" :
-            !Number.isFinite(age) || age >= 2000 ? "stale" : "live";
-          if (shield.value.textContent === "Mixed" && shield.card.dataset.state === "live") shield.card.dataset.color = "amber";
-        }
-      }
-      if (kind === "hud" && !draft) {
-        const mode = snapshot?.fields?.[masterField];
-        const age = Number.isFinite(mode?.age_ms) ? mode.age_ms + elapsed : NaN;
-        const current = online && selected.has(masterField) && mode && !mode.last_known && Number.isFinite(age) && age < 2000
-          ? mode.value === "VEHICLE_MASTER_MODE_SCM" ? hudScm :
-            mode.value === "VEHICLE_MASTER_MODE_NAVIGATION" ? hudNav : null
-          : null;
-        const modeEntry = cards.get(tile.components.find(component => component.field === masterField).id);
-        const scmEntry = cards.get(tile.components.find(component => component.field === hudScm).id);
-        const navEntry = cards.get(tile.components.find(component => component.field === hudNav).id);
-        modeEntry.card.hidden = !!current;
-        scmEntry.card.hidden = current !== hudScm;
-        navEntry.card.hidden = current !== hudNav;
-        if (!current) {
-          modeEntry.value.textContent = "Mode unavailable";
-          modeEntry.meta.textContent = !online ? "Game disconnected" : !selected.has(masterField)
-            ? "Enable master mode on the PC" : !mode || mode.value == null ||
-                mode.value === "VEHICLE_MASTER_MODE_UNSPECIFIED" || mode.last_known || !Number.isFinite(age) || age >= 2000
-              ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
-          modeEntry.card.dataset.state = "unavailable";
+    for (const { tile, summary, aggregate } of groups.values()) {
+      if (!draft) {
+        for (const action of tile.components.filter(item => item.widget === "action")) {
+          const binding = toggleBinding(tile, action);
+          if (!binding) continue;
+          const state = toggleState(binding, snapshot, selected, online, elapsed);
+          const entry = cards.get(tile.components.find(item => item.field === binding.field).id);
+          cards.get(action.id).actionButton.dataset.observed = state.observed;
+          if (binding.kind === "allPower") {
+            aggregate.children[1].textContent = state.observed === "on" ? "All on" :
+              state.observed === "mixed" ? "Not all on" : "Unknown";
+            aggregate.dataset.state = state.observed === "unknown" ? "unavailable" : "live";
+          } else if (binding.kind === "light") {
+            const source = state.context === "turret" ? turretLight : cockpitLight;
+            const definition = catalog.find(item => item.path === source);
+            const mode = !entry.tile.format || entry.tile.format === "auto"
+              ? definition?.display_format ?? "number" : entry.tile.format;
+            const formatted = tile.label === "Flight light amplification" && (!entry.tile.format || entry.tile.format === "auto")
+              ? state.value ? "On" : "Off"
+              : MfdPresentation.format(state.value, entry.tile.decimals, mode, null, definition?.type);
+            entry.value.textContent = state.context
+              ? (state.context === "turret" ? "Turret / " : "Cockpit / ") + formatted
+              : "Unknown";
+            entry.card.dataset.state = state.context ? "live" : "unavailable";
+            entry.meta.textContent = state.context ? "LIVE / " + ageText(snapshot.fields[source].age_ms + elapsed) :
+              !selected.has(cockpitLight) || !selected.has(turretLight) ? "Enable cockpit and turret light amplification fields on the PC" :
+                state.reason;
+            entry.meta.dataset.detail = state.context ? "routine" : "warning";
+          } else if ((binding.availability && state.reason) || (binding.kind && state.observed === "unknown")) {
+            entry.value.textContent = state.reason === "Not available on this vehicle" ? "Unavailable" : "Unknown";
+            entry.card.dataset.state = "unavailable";
+            entry.meta.textContent = state.reason;
+            entry.meta.dataset.detail = "warning";
+          } else if (binding.invert && state.observed !== "unknown") {
+            entry.value.textContent += " / " + binding.switchLabel + " " + state.observed;
+          }
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");
@@ -682,6 +674,7 @@ const MfdWorkspace = (() => {
       }
       const message = warnings.join(" / ");
       if (summary.textContent !== message) summary.textContent = message;
+      summary.dataset.detail = reason === "Control busy" ? "routine" : "warning";
     }
   }
 
@@ -764,7 +757,7 @@ const MfdWorkspace = (() => {
     }
     const errorsChanged = fieldCatalogError !== previousFieldError || eventCatalogError !== previousEventError;
     if (changed || errorsChanged) {
-      renderLibrary();
+      refreshCatalogView();
       renderTriggers();
     }
     if (changed) {
@@ -807,7 +800,11 @@ const MfdWorkspace = (() => {
     viewVersion++;
     saved = draft = null;
     pageId = null;
-    selectedGroup = tileParent = null;
+    selection = null;
+    libraryOpen = inspectorOpen = false;
+    deferredCatalogRender = deferredFullRender = false;
+    editHistory.clear();
+    hideToast();
     summaries = catalog = actions = actionLibrary = [];
     actionError = libraryError = "";
     fieldCatalogError = eventCatalogError = "";
@@ -817,7 +814,6 @@ const MfdWorkspace = (() => {
     resetEvents();
     etag = null;
     $("conflict-actions").hidden = true;
-    $("tile-dialog").close();
     render();
   }
 
@@ -844,299 +840,241 @@ const MfdWorkspace = (() => {
       libraryError = failure.message;
     }
     actionError = error;
-    if (previous !== JSON.stringify([actions, actionLibrary, actionError, libraryError])) { renderLibrary(); render(); }
+    if (previous !== JSON.stringify([actions, actionLibrary, actionError, libraryError])) refreshCatalogView(true);
   }
 
   // Editor functions are kept separate from the telemetry paint path.
-  function addTileControls(card, tile, parent = null) {
-    const controls = node("div", "tile-controls");
-    const menu = node("details", "tile-menu");
-    const summary = node("summary", "", "Edit " + tile.label);
-    menu.append(summary);
-    const handle = node("button", "drag-handle", "MOVE / DRAG OR ARROW KEYS");
-    handle.type = "button";
-    handle.setAttribute("aria-label", "Move " + tile.label + " with drag or arrow keys");
-    handle.addEventListener("keydown", event => {
-      if (["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) {
-        event.preventDefault();
-        run(() => moveTile(tile.id, ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1, parent));
-      }
-    });
-    let drag = null;
-    handle.addEventListener("pointerdown", event => {
-      if (parent || busy || event.button !== 0) return;
-      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false, target: null };
-      handle.setPointerCapture(event.pointerId);
-    });
-    handle.addEventListener("pointermove", event => {
-      if (!drag || drag.pointer !== event.pointerId) return;
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8 && !drag.moved) return;
-      drag.moved = true;
-      card.classList.add("dragging");
-      for (const item of cards.values()) item.card.classList.remove("drop-target");
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-tile-id]");
-      drag.target = target?.dataset.tileId ?? null;
-      if (drag.target && drag.target !== tile.id) target.classList.add("drop-target");
-    });
-    const finish = event => {
-      if (!drag || drag.pointer !== event.pointerId) return;
-      const completed = drag;
-      drag = null;
-      card.classList.remove("dragging");
-      for (const item of cards.values()) item.card.classList.remove("drop-target");
-      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-      if (event.type !== "pointerup" || !completed.moved || !completed.target || completed.target === tile.id) return;
-      run(() => {
-        const tiles = page().tiles;
-        const from = tiles.findIndex(item => item.id === tile.id);
-        const to = tiles.findIndex(item => item.id === completed.target);
-        if (from < 0 || to < 0) return;
-        tiles.splice(to, 0, tiles.splice(from, 1)[0]);
-        render();
-        notice("Tile moved to position " + (to + 1) + ". Save to keep the new layout.");
-      });
-    };
-    handle.addEventListener("pointerup", finish);
-    handle.addEventListener("pointercancel", finish);
-    if (!parent) controls.append(handle);
-    for (const [text, title, action] of [
-      ...(tile.widget === "combined" ? [] : [["SETUP", "Configure " + tile.label, () => openTile(tile, false, parent?.id)]]),
-      ["LEFT", "Move " + tile.label + " earlier", () => moveTile(tile.id, -1, parent)],
-      ["RIGHT", "Move " + tile.label + " later", () => moveTile(tile.id, 1, parent)],
-      ["COPY", "Duplicate " + tile.label, () => {
-        const tiles = parent ? parent.components : page().tiles;
-        if (tiles.length >= (parent ? limits.components : limits.tiles)) throw new Error("This container has reached its tile limit.");
-        const copy = clone(tile); copy.id = uuid();
-        if (copy.components) for (const component of copy.components) component.id = uuid();
-        tiles.push(copy); render();
-      }],
-      ["REMOVE", "Remove " + tile.label, () => {
-        if (parent && parent.components.length === 1) throw new Error("A combined card must contain at least one component. Remove the card instead.");
-        if (window.confirm("Remove this tile?")) {
-          if (parent) parent.components = parent.components.filter(item => item.id !== tile.id);
-          else page().tiles = page().tiles.filter(item => item.id !== tile.id);
-          render();
-        }
-      }],
-      ...(!parent && tile.widget !== "combined" ? [["COMBINE", "Create combined card with " + tile.label, () => {
-        const index = page().tiles.findIndex(item => item.id === tile.id);
-        const group = { id: uuid(), field: "", label: "Combined", widget: "combined", size: "wide", decimals: 2, format: "auto", rules: [], components: [tile] };
-        page().tiles[index] = group;
-        selectedGroup = group.id;
-        render(); renderLibrary();
-      }]] : []),
-      ...(!parent && tile.widget !== "combined" && selectedGroup ? [["ADD TO GROUP", "Move " + tile.label + " to selected combined card", () => {
-        const group = page().tiles.find(item => item.id === selectedGroup);
-        if (!group || group.components.length >= limits.components) throw new Error("The combined card has reached its component limit.");
-        group.components.push(tile);
-        page().tiles = page().tiles.filter(item => item.id !== tile.id);
-        render();
-      }]] : [])
-    ]) {
-      const button = node("button", "", text);
-      button.type = "button"; button.title = title; button.setAttribute("aria-label", title);
-      button.addEventListener("click", () => run(action));
-      controls.append(button);
-    }
-    menu.append(controls);
-    card.append(menu);
-  }
-  function moveTile(id, delta, parent = null) {
-    const tiles = parent ? parent.components : page().tiles;
-    const index = tiles.findIndex(item => item.id === id);
-    const next = index + delta;
-    if (next >= 0 && next < tiles.length) {
-      [tiles[index], tiles[next]] = [tiles[next], tiles[index]];
-      render();
-      notice("Tile moved to position " + (next + 1) + ". Save to keep the new layout.");
-    }
-  }
+  const narrow = () => !!window.matchMedia?.("(max-width: 1100px)").matches;
   function renderLibrary() {
-    const query = $("field-search").value.toLowerCase().trim();
-    $("preset-results").replaceChildren(node("h3", "", "COMBINED TEMPLATES"));
-    const shared = new Set(catalog.map(field => field.path));
-    let matches = 0;
-    for (const preset of presets) {
-      const fields = presetFields(preset);
-      const needed = [...fields, ...(preset.requires ?? [])];
-      if (query && !(preset.label + " " + preset.description + " " + preset.actions.join(" ") + " " +
-          needed.flat().join(" ")).toLowerCase().includes(query)) continue;
-      matches++;
-      const card = node("article", "preset-item");
-      const button = node("button", "field-item preset-add");
-      button.type = "button";
-      button.disabled = busy;
-      const count = needed.filter(([path]) => shared.has(path)).length;
-      button.append(node("strong", "", preset.label), node("span", "preset-description", preset.description),
-        node("span", "preset-readiness", count + " / " + needed.length + " fields shared on PC / Add template"));
-      button.addEventListener("click", () => {
-        if (busy) return;
-        if (page().tiles.length >= limits.tiles) { notice("This page has reached the 64 tile limit.", true); return; }
-        const group = presetTile(preset);
-        page().tiles.push(group);
-        selectedGroup = group.id;
-        render();
-        notice("Added " + preset.label + " to this page. Save to keep it.");
-      });
-      const details = node("details", "preset-details");
-      const summary = node("summary", "", "Fields and setup");
-      summary.setAttribute("aria-label", "Fields and setup for " + preset.label);
-      details.append(summary);
-      const list = node("ul", "preset-fields");
-      for (const [path, name] of needed) {
-        const item = node("li", shared.has(path) ? "shared" : "not-shared");
-        item.append(node("span", "preset-field-name", name + (shared.has(path) ? " / Shared" : " / Not shared")),
-          node("code", "", path));
-        list.append(item);
+    if (!draft) return;
+    renderPanels();
+  }
+  function refreshCatalogView(full = false) {
+    if (dnd?.active()) {
+      deferredCatalogRender = true;
+      deferredFullRender ||= full;
+    } else if (full) render();
+    else renderLibrary();
+  }
+  function flushCatalogView() {
+    if (!deferredCatalogRender) return;
+    const full = deferredFullRender;
+    deferredCatalogRender = deferredFullRender = false;
+    refreshCatalogView(full);
+  }
+  // Applies one undoable change to the draft. Keyed edits (typing) share a single undo step per field.
+  function edit(mutate, { key = null, message = "", toast = false, panels = true } = {}) {
+    if (busy || !draft) return undefined;
+    const before = JSON.stringify(draft);
+    const snapshot = { draft: JSON.parse(before), pageId, selection };
+    let result;
+    try { result = mutate(page(), draft); }
+    catch (error) {
+      draft = snapshot.draft;
+      pageId = snapshot.pageId;
+      selection = snapshot.selection;
+      render();
+      notice(error.message, true);
+      return undefined;
+    }
+    if (JSON.stringify(draft) !== before) {
+      if (!key || key !== coalesce) editHistory.record(snapshot);
+      coalesce = key;
+    }
+    render({ panels });
+    if (message) toast ? showToast(message) : notice(message);
+    return result;
+  }
+  function restore(state) {
+    draft = state.draft;
+    pageId = draft.pages.some(item => item.id === state.pageId) ? state.pageId : draft.pages[0].id;
+    selection = state.selection;
+    coalesce = null;
+    render();
+  }
+  function undo() {
+    if (busy || !draft || !editHistory.canUndo) return;
+    restore(editHistory.undo({ draft, pageId, selection }));
+    hideToast();
+    notice("Change undone.");
+  }
+  function redo() {
+    if (busy || !draft || !editHistory.canRedo) return;
+    restore(editHistory.redo({ draft, pageId, selection }));
+    notice("Change redone.");
+  }
+  function showToast(message) {
+    $("toast-message").textContent = message;
+    $("editor-toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 6000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $("editor-toast").hidden = true;
+  }
+  function beginEditing() {
+    selection = null;
+    coalesce = null;
+    editHistory.clear();
+    libraryOpen = !narrow();
+    inspectorOpen = false;
+    hideToast();
+  }
+  function select(id, open = true) {
+    if (!draft || busy) return;
+    selection = id;
+    coalesce = null;
+    inspectorOpen = !!id && open;
+    if (inspectorOpen && narrow()) libraryOpen = false;
+    render();
+  }
+  function removeTile(id) {
+    const found = page() && model.locate(page(), id);
+    if (!found) return;
+    edit(current => {
+      model.remove(current, id);
+      if (selection === id || found.tile.components?.some(item => item.id === selection)) selection = null;
+    }, { message: 'Removed "' + found.tile.label + '".', toast: true });
+  }
+  function fromLibrary(key) {
+    const [kind, ...rest] = key.split(":");
+    const value = rest.join(":");
+    const base = { id: uuid(), decimals: 2, format: "auto", rules: [], size: "normal" };
+    if (kind === "preset") return presetTile(presets[Number(value)]);
+    if (kind === "field") {
+      const field = catalog.find(item => item.path === value);
+      return { ...base, field: value, label: label(value), widget: field?.repeated ? "list" : "value" };
+    }
+    if (kind === "action") return { ...base, field: "", label: actionLabel(value).slice(0, 80), widget: "action", action: value };
+    throw new Error("Unknown library item.");
+  }
+  // The group that "+" adds into: the selected combined card, or the card that holds the selected item.
+  function targetGroup() {
+    const found = selection && page() && model.locate(page(), selection);
+    return found ? found.parent ?? (found.tile.widget === "combined" ? found.tile : null) : null;
+  }
+  function addFromLibrary(key, parentId, index) {
+    const tile = fromLibrary(key);
+    edit(current => {
+      let target = parentId ?? null, at = index ?? Infinity;
+      if (parentId === undefined) {
+        const found = selection && model.locate(current, selection);
+        const group = targetGroup();
+        if (group && tile.widget !== "combined") target = group.id;
+        else if (found) at = current.tiles.indexOf(found.parent ?? found.tile) + 1;
       }
-      details.append(list);
-      if (preset.requires?.length)
-        details.append(node("p", "library-note", "Maximum fields are needed for percentage values."));
-      if (preset.actions.length)
-        details.append(node("p", "library-note", "Controls depend on the game and may not change the displayed state."));
-      card.append(button, details);
-      $("preset-results").append(card);
-    }
-    if (!matches) $("preset-results").append(node("p", "library-note", "No matching templates."));
-    $("field-results").replaceChildren();
-    if (fieldCatalogError)
-      $("field-results").append(node("p", "library-note", "Field catalog unavailable: " + fieldCatalogError));
-    let group = null, section = null;
-    for (const field of [...catalog].sort((a, b) => a.path.localeCompare(b.path))) {
-      if (query && !(field.path + " " + label(field.path)).toLowerCase().includes(query)) continue;
-      const root = field.path.split(".")[0];
-      if (root !== group) {
-        group = root;
-        section = node("div", "field-group");
-        section.append(node("h3", "", readable(root)));
-        $("field-results").append(section);
+      model.insert(current, tile, target, at);
+      selection = tile.id;
+    }, { message: 'Added "' + tile.label + '". Save to keep it.' });
+    closeLibraryDrawer();
+  }
+  // On narrow screens the drawer covers the layout, so it closes once something was added.
+  function closeLibraryDrawer() {
+    if (!libraryOpen || !narrow()) return;
+    libraryOpen = false;
+    controls();
+  }
+  function addOnto(key, targetId) {
+    const tile = fromLibrary(key);
+    edit(current => {
+      const targetIndex = current.tiles.findIndex(item => item.id === targetId);
+      current.tiles.push(tile);
+      const group = model.combine(current, tile.id, targetId, uuid);
+      if (group === tile && targetIndex >= 0) {
+        current.tiles.splice(current.tiles.indexOf(tile), 1);
+        current.tiles.splice(targetIndex, 0, tile);
       }
-      const button = node("button", "field-item");
+      selection = group?.id ?? tile.id;
+    }, { message: 'Added "' + tile.label + '" to a combined card.' });
+    closeLibraryDrawer();
+  }
+  function combineTiles(sourceId, targetId) {
+    edit(current => {
+      const group = model.combine(current, sourceId, targetId, uuid);
+      if (group) selection = group.id;
+    }, { message: "Cards combined. Undo to separate them again." });
+  }
+  function decorate(card, tile, parent) {
+    const selected = selection === tile.id;
+    card.tabIndex = 0;
+    card.classList.toggle("selected", selected);
+    card.setAttribute("aria-label", tile.label + (parent ? ", item in " + parent.label : ", " + model.sizeNames[tile.size] + " card") +
+      ". Enter for settings, Alt and arrow keys to move, Delete to remove.");
+    card.addEventListener("click", event => {
+      event?.stopPropagation?.();
+      if (event?.target?.closest?.(".card-toolbar, .game-action")) return;
+      select(tile.id, selected || !narrow());
+    });
+    card.addEventListener("keydown", event => {
+      if (event.target !== card) return;
+      const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      if (event.altKey && delta) {
+        event.preventDefault();
+        edit(current => model.shift(current, tile.id, delta));
+        refocus(tile.id);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        select(tile.id);
+        refocus(tile.id);
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        removeTile(tile.id);
+      } else if (event.key === "Escape" && selection) {
+        select(null);
+        refocus(tile.id);
+      }
+    });
+    if (!parent) card.append(node("span", "size-chip", model.sizeNames[tile.size].toUpperCase()));
+    if (!selected) return;
+    const toolbar = node("div", "card-toolbar");
+    toolbar.setAttribute("role", "toolbar");
+    toolbar.setAttribute("aria-label", "Card actions for " + tile.label);
+    const tool = (text, title, action) => {
+      const button = node("button", "", text);
       button.type = "button";
+      button.title = title;
+      button.setAttribute("aria-label", title);
       button.disabled = busy;
-      button.append(node("strong", "", label(field.path)), node("span", "", field.path));
-      button.addEventListener("click", () => {
-        if (busy) return;
-        const targetGroup = page()?.tiles.find(tile => tile.id === selectedGroup);
-        if (targetGroup ? targetGroup.components.length >= limits.components : page().tiles.length >= limits.tiles) {
-          notice(targetGroup ? "This combined card has reached the 16 component limit." : "This page has reached the 64 tile limit.", true); return;
-        }
-        openTile({ id: uuid(), field: field.path, label: label(field.path), widget: field.repeated ? "list" : "value", size: "normal", decimals: 2, format: "auto", rules: [] }, true);
-      });
-      section.append(button);
-    }
-    if (!$("field-results").childElementCount)
-      $("field-results").append(node("p", "library-note", catalog.length ? "No matching fields." : "Enable shared fields in gateway settings, then restart collection."));
-    $("action-results").replaceChildren(node("h3", "", "GAME CONTROLS"));
-    if (libraryError) $("action-results").append(node("p", "library-note", "Action library: " + libraryError));
-    if (actionError) $("action-results").append(node("p", "library-note", "Live controls unavailable: " + actionError + " / Known controls remain available for editing."));
-    for (const action of [...actionLibrary].sort((a, b) => (a.category + a.action_name).localeCompare(b.category + b.action_name))) {
-      if (query && !(action.category + " " + action.action_name + " " + actionLabel(action.action_name)).toLowerCase().includes(query)) continue;
-      const button = node("button", "field-item");
-      button.type = "button";
-      button.dataset.enabled = "true";
-      button.disabled = busy;
-      button.append(node("strong", "", actionLabel(action.action_name)), node("span", "",
-        readable(action.category) + (!action.enabled ? " / Enable matching field on PC" : "")));
-      button.addEventListener("click", () => {
-        if (busy) return;
-        const targetGroup = page()?.tiles.find(tile => tile.id === selectedGroup);
-        if (targetGroup ? targetGroup.components.length >= limits.components : page().tiles.length >= limits.tiles) {
-          notice(targetGroup ? "This combined card has reached the 16 component limit." : "This page has reached the 64 tile limit.", true); return;
-        }
-        openTile({ id: uuid(), field: "", label: actionLabel(action.action_name).slice(0, 80), widget: "action",
-          size: "normal", decimals: 2, format: "auto", rules: [], action: action.action_name }, true);
-      });
-      $("action-results").append(button);
-    }
+      button.addEventListener("click", event => { event?.stopPropagation?.(); action(); });
+      toolbar.append(button);
+      return button;
+    };
+    if (!parent) {
+      tool("−", "Make " + tile.label + " smaller", () => edit(current => model.resize(current, tile.id, model.step(tile.size, -1))));
+      toolbar.append(node("span", "size-readout", model.sizeNames[tile.size].toUpperCase()));
+      tool("+", "Make " + tile.label + " larger", () => edit(current => model.resize(current, tile.id, model.step(tile.size, 1))));
+    } else tool("↥", "Move " + tile.label + " out of " + parent.label,
+      () => edit(current => model.move(current, tile.id, null, current.tiles.indexOf(parent) + 1)));
+    tool("⚙", "Settings for " + tile.label, () => { inspectorOpen = true; if (narrow()) libraryOpen = false; controls(); });
+    tool("⧉", "Duplicate " + tile.label, () => edit(current => { selection = model.duplicate(current, tile.id, uuid).id; }));
+    tool("✕", "Remove " + tile.label, () => removeTile(tile.id));
+    card.append(toolbar);
   }
-  function actionOptions(current) {
-    const select = $("tile-action");
-    select.replaceChildren(new Option("Choose a control", ""));
-    for (const action of actionLibrary) {
-      const option = new Option(actionLabel(action.action_name) + " / " + readable(action.category), action.action_name);
-      select.append(option);
-    }
-    if (current && !actionLibrary.some(item => item.action_name === current))
-      select.append(new Option(current + " (unavailable)", current));
-    select.value = current ?? "";
-    holdOptions();
+  function refocus(id) {
+    (cards.get(id)?.card ?? groups.get(id)?.card)?.focus?.();
   }
-  function holdOptions() {
-    const action = actionLibrary.find(item => item.action_name === $("tile-action").value);
-    const show = $("tile-widget").value === "action" && (!!action?.holdable || !!$("tile-hold").value && !action);
-    $("tile-hold").hidden = $("hold-label").hidden = !show;
-    if (action && !action.holdable) $("tile-hold").value = "";
-  }
-  function widgetOptions() {
-    const standalone = $("tile-widget").value === "action";
-    $("tile-field").hidden = $("tile-field-label").hidden = standalone;
-    $("tile-field").disabled = standalone;
-    $("tile-field").required = !standalone;
-    $("tile-action").hidden = $("tile-action-label").hidden = !standalone;
-    $("action-note").hidden = !standalone;
-    $("tile-action").disabled = !standalone;
-    $("tile-action").required = standalone;
-    const field = catalog.find(item => item.path === $("tile-field").value);
-    const repeated = field?.repeated ?? (tileParent
-      ? page()?.tiles.find(item => item.id === tileParent)?.components.find(item => item.id === tileId)
-      : page()?.tiles.find(item => item.id === tileId))?.widget === "list";
-    for (const option of $("tile-widget").options) option.disabled = standalone ? option.value !== "action" :
-      option.value === "action" || (repeated ? option.value !== "list" : option.value === "list");
-    if ($("tile-widget").selectedOptions[0].disabled) $("tile-widget").value = repeated ? "list" : "value";
-    $("status-settings").hidden = $("tile-widget").value !== "status";
-    for (const option of $("tile-format").options)
-      option.disabled = standalone ? !["auto", "number"].includes(option.value) : !!field && (
-        !["auto", "number"].includes(option.value) && !field.numeric ||
-        option.value === "percent_max" && !field.maximum_field
-      );
-    if ($("tile-format").selectedOptions[0].disabled) $("tile-format").value = "auto";
-    const chosen = $("tile-format").value;
-    const mode = chosen === "auto" ? field?.display_format ?? "number" : chosen;
-    $("format-note").textContent = mode === "percent_max"
-      ? "Percentage needs a positive, matching " + (field?.maximum_field ?? "maximum field") + ". Enable that field in PC settings too."
-      : mode === "percent_fraction" ? "A raw value of 0.75 is displayed as 75%."
-      : mode === "percent" ? "A raw value of 75 is displayed as 75%."
-      : mode === "timestamp_utc" ? "Unix milliseconds are displayed as a date and time in UTC."
-      : "Values are displayed without percentage scaling. Status rules always match raw values.";
-  }
-  function addRule(rule = { value: "", label: "", color: "neutral" }) {
-    if ($("status-rules").childElementCount >= 32) { $("tile-message").textContent = "At most 32 status rules are allowed."; return; }
-    const row = node("div", "status-rule");
-    for (const [name, text, maximum] of [["value", rule.value, 128], ["label", rule.label, 80]]) {
-      const input = node("input");
-      input.value = text; input.maxLength = maximum; input.placeholder = name === "value" ? "Raw value" : "Display label";
-      input.setAttribute("aria-label", name === "value" ? "Status raw value" : "Status label");
-      input.dataset.rule = name;
-      row.append(input);
-    }
-    const select = node("select");
-    select.setAttribute("aria-label", "Status color");
-    for (const color of colors) select.append(new Option(readable(color), color));
-    select.value = rule.color;
-    const remove = node("button", "", "REMOVE");
-    remove.type = "button"; remove.addEventListener("click", () => row.remove());
-    row.append(select, remove); $("status-rules").append(row);
-  }
-  function openTile(tile, adding = false, parentId = null) {
-    tileId = adding ? null : tile.id;
-    tileParent = adding ? selectedGroup : parentId;
-    $("tile-dialog").dataset.newId = tile.id;
-    $("tile-field").replaceChildren();
-    for (const field of catalog) $("tile-field").append(new Option(label(field.path) + " / " + field.path, field.path));
-    if (tile.field && !catalog.some(field => field.path === tile.field))
-      $("tile-field").append(new Option(tile.field + " (not selected on PC)", tile.field));
-    $("tile-field").value = tile.field;
-    $("tile-label").value = tile.label; $("tile-widget").value = tile.widget;
-    $("tile-size").value = tile.size; $("tile-decimals").value = tile.decimals;
-    $("tile-format").value = tile.format ?? "auto";
-    $("tile-hold").value = tile.hold_ms ?? "";
-    $("status-rules").replaceChildren();
-    for (const rule of tile.rules) addRule(rule);
-    $("tile-message").textContent = "";
-    widgetOptions();
-    actionOptions(tile.action);
-    $("tile-dialog").showModal();
+  function createEditor() {
+    const context = {
+      $, node, readable, label, actionLabel, colors, uuid,
+      state: () => ({ busy, page: page(), selection, catalog, actionLibrary, actionError, libraryError, fieldCatalogError }),
+      edit, select, remove: removeTile, add: key => addFromLibrary(key),
+      setSelection: id => { selection = id; },
+      target: () => targetGroup()?.label ?? null,
+      close: () => { inspectorOpen = false; if (!narrow()) selection = null; render(); }
+    };
+    library = MfdEditorLibrary.create(context);
+    inspector = MfdEditorInspector.create(context);
+    dnd = MfdEditorDnd.create({
+      disabled: () => busy,
+      move: (id, parentId, index) => edit(current => { model.move(current, id, parentId, index); }),
+      combine: combineTiles,
+      add: (key, parentId, index) => addFromLibrary(key, parentId, index),
+      addOnto,
+      movePage: (from, to) => edit(() => { model.movePage(draft, from, to); }),
+      cancel: () => render(),
+      dragEnd: flushCatalogView
+    });
   }
 
   function validate(value) {
@@ -1152,10 +1090,11 @@ const MfdWorkspace = (() => {
       ids.add(id.toLowerCase());
     };
     function validateTile(tile, component = false) {
-        if (!keys(tile, ["id", "field", "label", "widget", "size", "decimals", "format", "rules", "action", "hold_ms", "components"]) ||
+        if (!keys(tile, ["id", "field", "label", "widget", "size", "decimals", "format", "rules", "action", "hold_ms", "components", "layout"]) ||
             !(["action", "combined"].includes(tile.widget) ? tile.field === "" : text(tile.field, 1024)) || !text(tile.label, 80) ||
-            !["value", "status", "list", "action", "combined"].includes(tile.widget) || !["normal", "wide", "large"].includes(tile.size) ||
-            !["auto", "number", "percent_fraction", "percent", "percent_max"].includes(tile.format === undefined ? "auto" : tile.format) ||
+            !["value", "status", "list", "action", "combined"].includes(tile.widget) || !model.sizes.includes(tile.size) ||
+            !["auto", "number", "speed_kmh", "percent_fraction", "percent", "percent_max"].includes(tile.format === undefined ? "auto" : tile.format) ||
+            tile.format === "speed_kmh" && tile.field !== "vehicle.state.flight.instruments.speed" ||
             !Number.isInteger(tile.decimals) || tile.decimals < 0 || tile.decimals > 6 || !Array.isArray(tile.rules) ||
             tile.rules.length > 32 || tile.widget !== "status" && tile.rules.length ||
             tile.action !== undefined && (typeof tile.action !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tile.action)) ||
@@ -1164,6 +1103,7 @@ const MfdWorkspace = (() => {
             ["action", "combined"].includes(tile.widget) && tile.format !== undefined && !["auto", "number"].includes(tile.format) ||
             tile.widget === "combined" && (component || !Array.isArray(tile.components) || !tile.components.length || tile.components.length > limits.components) ||
             tile.widget !== "combined" && tile.components !== undefined ||
+            tile.layout !== undefined && (tile.widget !== "combined" || !["vertical", "horizontal"].includes(tile.layout)) ||
             tile.hold_ms !== undefined && (!tile.action || !Number.isInteger(tile.hold_ms) || tile.hold_ms < 1 || tile.hold_ms > 5000))
           throw new Error("Invalid tile settings.");
         identity(tile.id);
@@ -1205,6 +1145,8 @@ const MfdWorkspace = (() => {
       body: JSON.stringify(draft)
     });
     saved = result.data; draft = null; pageId = saved.pages[pageIndex].id;
+    editHistory.clear();
+    hideToast();
     $("conflict-actions").hidden = true;
     render(); remember();
     await refresh(true);
@@ -1248,8 +1190,6 @@ const MfdWorkspace = (() => {
     });
     $("empty-create").addEventListener("click", () => $("new-profile").click());
     $("empty-edit").addEventListener("click", () => $("edit-profile").click());
-    $("empty-add").addEventListener("click", () => { $("field-library").open = true; });
-    $("library-jump").addEventListener("click", () => { $("field-library").open = true; });
     for (const id of Object.keys(starters))
       $("starter-" + id).addEventListener("click", () => { selectedStarter = id; renderStarter(); });
     $("cancel-starter").addEventListener("click", () => $("starter-dialog").close());
@@ -1264,8 +1204,9 @@ const MfdWorkspace = (() => {
         id: uuid(), name: starter.name, tiles: starter.presets.map(name => presetTile(presets.find(item => item.label === name)))
       }] };
       saved = null; pageId = draft.pages[0].id;
+      beginEditing();
       $("starter-dialog").close();
-      render(); renderLibrary(); notice("Your layout is a draft. Save it to share it with your displays.");
+      render(); notice("Your layout is a draft. Save it to share it with your displays.");
     }).then(() => { if (draft) $("profile-name").focus(); }));
     $("edit-profile").addEventListener("click", () => run(async () => {
       const errors = await refreshCatalogs();
@@ -1273,7 +1214,8 @@ const MfdWorkspace = (() => {
       if (errors.fieldError) throw new Error(errors.fieldError);
       saved = (await api("profiles/" + saved.id)).data;
       draft = clone(saved);
-      renderLibrary(); render();
+      beginEditing();
+      render();
       notice(errors.eventError ? "Editing a local draft. Event catalog unavailable: " + errors.eventError :
         "Editing a local draft. Other displays keep the saved layout.");
     }));
@@ -1289,6 +1231,8 @@ const MfdWorkspace = (() => {
       if (!canLeave()) return;
       run(async () => {
         draft = null; $("conflict-actions").hidden = true;
+        editHistory.clear();
+        hideToast();
         render();
         await refresh(true); render(); notice("Draft discarded.");
       });
@@ -1305,69 +1249,80 @@ const MfdWorkspace = (() => {
         saved = null; pageId = null; await refresh(true); render(); notice("Profile deleted.");
       });
     });
-    $("profile-name").addEventListener("input", event => { if (draft) draft.name = event.target.value; });
-    $("page-name").addEventListener("input", event => {
-      if (!draft) return;
-      page().name = event.target.value;
-      $("page-title").textContent = page().name;
-      const index = draft.pages.findIndex(item => item.id === pageId);
-      $("page-navigation").children[index].textContent = String(index + 1).padStart(2, "0") + " / " + page().name;
-      renderTriggers();
+    createEditor();
+    $("profile-name").addEventListener("input", event => {
+      edit(() => { draft.name = event.target.value; }, { key: "profile-name", panels: false });
     });
-    $("add-page").addEventListener("click", () => run(() => {
-      const next = { id: uuid(), name: "Page " + (draft.pages.length + 1), tiles: [] };
-      draft.pages.push(next); pageId = next.id; render();
-    }));
-    for (const [id, delta] of [["page-before", -1], ["page-after", 1]])
-      $(id).addEventListener("click", () => run(() => {
+    $("page-name").addEventListener("input", event => {
+      edit(current => { current.name = event.target.value; }, { key: "page-name:" + pageId, panels: false });
+    });
+    $("add-page").addEventListener("click", () => edit(() => {
+      pageId = model.addPage(draft, uuid).id;
+      selection = null;
+    }, { message: "Page added." }));
+    $("duplicate-page").addEventListener("click", () => edit(() => {
+      pageId = model.duplicatePage(draft, pageId, uuid).id;
+      selection = null;
+    }, { message: "Page duplicated. Its triggers stay on the original page." }));
+    for (const [id, delta] of [["move-page-left", -1], ["move-page-right", 1]])
+      $(id).addEventListener("click", () => edit(() => {
         const index = draft.pages.findIndex(item => item.id === pageId);
-        [draft.pages[index], draft.pages[index + delta]] = [draft.pages[index + delta], draft.pages[index]];
-        render();
-      }));
+        if (index >= 0 && index + delta >= 0 && index + delta < draft.pages.length)
+          model.movePage(draft, index, index + delta);
+      }, { message: "Page moved." }));
     $("delete-page").addEventListener("click", () => {
-      if (!window.confirm("Delete this page, its tiles and its event triggers from the draft?")) return;
-      run(() => { draft.pages = draft.pages.filter(item => item.id !== pageId); pageId = draft.pages[0].id; render(); });
+      const name = page()?.name;
+      edit(() => {
+        pageId = model.removePage(draft, pageId).id;
+        selection = null;
+      }, { message: 'Deleted page "' + name + '".', toast: true });
+    });
+    $("undo-edit").addEventListener("click", undo);
+    $("redo-edit").addEventListener("click", redo);
+    $("toast-undo").addEventListener("click", undo);
+    $("library-toggle").addEventListener("click", () => {
+      libraryOpen = !libraryOpen;
+      if (libraryOpen && narrow()) inspectorOpen = false;
+      controls();
+      renderLibrary();
+      if (libraryOpen) $("field-search").focus();
+    });
+    $("library-close").addEventListener("click", () => {
+      libraryOpen = false;
+      controls();
+      $("library-toggle").focus();
+    });
+    $("page-settings-toggle").addEventListener("click", () => {
+      selection = null;
+      inspectorOpen = true;
+      if (narrow()) libraryOpen = false;
+      render();
+    });
+    $("inspector-close").addEventListener("click", () => {
+      inspectorOpen = false;
+      controls();
+      $("page-settings-toggle").focus();
     });
     $("field-search").addEventListener("input", renderLibrary);
-    $("tile-field").addEventListener("change", widgetOptions);
-    $("tile-widget").addEventListener("change", widgetOptions);
-    $("tile-format").addEventListener("change", widgetOptions);
-    $("tile-action").addEventListener("change", holdOptions);
-    $("add-rule").addEventListener("click", () => addRule());
-    $("cancel-tile").addEventListener("click", () => $("tile-dialog").close());
-    $("tile-form").addEventListener("submit", event => {
-      event.preventDefault();
-      try {
-        const tile = {
-          id: tileId ?? $("tile-dialog").dataset.newId, field: $("tile-widget").value === "action" ? "" : $("tile-field").value,
-          label: $("tile-label").value.trim(), widget: $("tile-widget").value,
-          size: $("tile-size").value, decimals: Number($("tile-decimals").value), format: $("tile-format").value,
-          rules: $("tile-widget").value === "status" ? [...$("status-rules").children].map(row => ({
-            value: row.querySelector('[data-rule="value"]').value,
-            label: row.querySelector('[data-rule="label"]').value.trim(), color: row.querySelector("select").value
-          })) : []
-        };
-        if (tile.widget === "action") {
-          tile.action = $("tile-action").value;
-          if ($("tile-hold").value) tile.hold_ms = Number($("tile-hold").value);
-          const action = actionLibrary.find(item => item.action_name === tile.action);
-          if (action && tile.hold_ms != null && !action.holdable)
-            throw new Error("This control does not support a hold duration.");
-        }
-        const next = clone(draft);
-        const target = next.pages.find(item => item.id === pageId);
-        const tiles = tileParent ? target.tiles.find(item => item.id === tileParent)?.components : target.tiles;
-        if (!tiles) throw new Error("The selected combined card no longer exists.");
-        if (tileId) {
-          const index = tiles.findIndex(item => item.id === tileId);
-          if (index < 0) throw new Error("The tile being edited no longer exists.");
-          tiles[index] = tile;
-        } else tiles.push(tile);
-        validate(next); draft = next;
-        $("tile-message").textContent = "";
-        $("tile-dialog").close(); render();
-        cards.get(tile.id)?.card.querySelector(".tile-menu > summary")?.focus();
-      } catch (error) { $("tile-message").textContent = error.message; }
+    for (const button of $("library-tabs").children)
+      button.addEventListener("click", () => {
+        library.select(button.dataset.tab);
+        renderLibrary();
+      });
+    $("custom-cards").addEventListener("click", event => {
+      if (draft && selection && event?.target === $("custom-cards")) select(null);
+    });
+    window.addEventListener("keydown", event => {
+      if (!draft || busy) return;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName ?? "");
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !typing && (key === "z" || key === "y")) {
+        event.preventDefault();
+        if (key === "y" || event.shiftKey) redo(); else undo();
+      } else if (event.key === "Escape" && !typing) {
+        if (libraryOpen && narrow()) { libraryOpen = false; controls(); }
+        else if (selection) select(null);
+      }
     });
     $("export-profile").addEventListener("click", () => run(exportProfile));
     $("export-draft").addEventListener("click", () => run(exportProfile));

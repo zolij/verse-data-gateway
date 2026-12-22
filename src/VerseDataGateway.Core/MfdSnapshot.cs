@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Sc.Game.Telemetry.V1;
 
 namespace VerseDataGateway.Core;
@@ -15,6 +16,8 @@ public sealed record MfdSnapshot(
     public long EventsDropped { get; init; }
     public IReadOnlyList<TelemetryEvent> Events { get; init; } = [];
     public IReadOnlyList<TelemetryEvent> PageEvents { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LightAmplificationContext { get; init; }
 }
 
 public sealed class MfdSnapshotStore
@@ -40,10 +43,14 @@ public sealed class MfdSnapshotStore
     private readonly Dictionary<string, TelemetryEvent> pageEvents = new(StringComparer.Ordinal);
     private long eventsDropped;
     private long eventSequence;
+    private string? lightAmplificationContext;
+    private readonly bool trackLightAmplificationContext;
 
     public MfdSnapshotStore(IEnumerable<string> selected, TimeProvider? clock = null)
     {
         fields = selected.Select(path => FieldCatalog.All[path]).ToArray();
+        trackLightAmplificationContext = fields.Any(field => field.Path == "turret.light_amplification") &&
+            fields.Any(field => field.Path == "vehicle.state.flight.settings.flight_light_amplification");
         this.clock = clock ?? TimeProvider.System;
     }
 
@@ -62,6 +69,7 @@ public sealed class MfdSnapshotStore
             eventSequence = 0;
             lastFrameAt = null;
             lastFrameTimestamp = null;
+            lightAmplificationContext = null;
             connectionStatus = "connected";
             sequence++;
         }
@@ -79,6 +87,7 @@ public sealed class MfdSnapshotStore
             eventSequence = 0;
             lastFrameAt = null;
             lastFrameTimestamp = null;
+            lightAmplificationContext = null;
             connectionStatus = "paused";
             streamId = Guid.NewGuid();
             sequence++;
@@ -90,6 +99,7 @@ public sealed class MfdSnapshotStore
         lock (gate)
         {
             connectionStatus = "disconnected";
+            lightAmplificationContext = null;
             contract.Reset();
             foreach (var path in snapshot.Keys.ToArray())
                 snapshot[path] = snapshot[path] with { LastKnown = true };
@@ -111,6 +121,9 @@ public sealed class MfdSnapshotStore
             lastFrameAt = now;
             lastFrameTimestamp = timestamp;
             connectionStatus = "connected";
+            if (trackLightAmplificationContext)
+                lightAmplificationContext = frame.Turret is not null ? "turret" :
+                    frame.Vehicle?.State?.Flight?.Settings is not null ? "cockpit" : "unavailable";
             var contractUpdate = contract.Observe(frame);
             if (contractUpdate == ContractDetailsUpdate.Clear)
                 foreach (var path in snapshot.Keys.Where(p => p.StartsWith(TrackedContractState.Prefix, StringComparison.Ordinal)).ToArray())
@@ -167,8 +180,11 @@ public sealed class MfdSnapshotStore
             }
             if (frame.Actor?.State?.Locomotion == ActorLocomotionState.OnFoot ||
                 frame.Events?.Events.Any(e => e.Type == GameEvent.Types.GameEventType.ActorLeaveSeat) == true)
+            {
+                if (trackLightAmplificationContext) lightAmplificationContext = "unavailable";
                 foreach (var path in snapshot.Keys.Where(p => p.StartsWith("vehicle.", StringComparison.Ordinal)).ToArray())
                     snapshot[path] = snapshot[path] with { LastKnown = true };
+            }
             sequence++;
         }
     }
@@ -191,7 +207,8 @@ public sealed class MfdSnapshotStore
                 fields.Select(field => field.Path).ToArray(), copy)
             {
                 EventsDropped = eventsDropped, Events = [.. events],
-                PageEvents = pageEvents.Values.OrderBy(item => item.Sequence).ToArray()
+                PageEvents = pageEvents.Values.OrderBy(item => item.Sequence).ToArray(),
+                LightAmplificationContext = lightAmplificationContext
             };
         }
     }

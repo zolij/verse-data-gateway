@@ -10,6 +10,26 @@ let receivedAt = 0;
 let socket = null;
 let reconnectTimer = null;
 let token = localStorage.getItem("mfd-session-token");
+let diagnostics = false;
+
+function showDiagnostics(enabled) {
+  diagnostics = enabled;
+  dashboard.classList.toggle("show-diagnostics", enabled);
+  $("diagnostics-toggle").setAttribute("aria-pressed", String(enabled));
+  $("diagnostics-toggle").textContent = "Diagnostics: " + (enabled ? "on" : "off");
+}
+try { diagnostics = localStorage.getItem("mfd-diagnostics") === "on"; }
+catch { $("diagnostics-message").textContent = "Diagnostics preference is unavailable in this browser."; }
+showDiagnostics(diagnostics);
+$("diagnostics-toggle").addEventListener("click", () => {
+  showDiagnostics(!diagnostics);
+  try {
+    localStorage.setItem("mfd-diagnostics", diagnostics ? "on" : "off");
+    $("diagnostics-message").textContent = "";
+  } catch {
+    $("diagnostics-message").textContent = "Diagnostics preference could not be saved in this browser.";
+  }
+});
 
 function ageText(milliseconds) {
   if (!Number.isFinite(milliseconds)) return "Age unavailable";
@@ -28,6 +48,7 @@ function paint() {
   $("connection").textContent = status;
   $("connection").parentElement.className = "link-status " + (status === "LIVE" ? "live" : status === "OFFLINE" || status === "PAUSED" ? "offline" : "");
   $("frame-age").textContent = Number.isFinite(frameAge) ? "FRAME " + ageText(frameAge).toUpperCase() : "NO FRAME";
+  $("frame-age").dataset.detail = snapshot?.events_dropped > 0 ? "warning" : "routine";
   if (snapshot?.events_dropped > 0) $("frame-age").textContent += " / EVENTS DROPPED: " + snapshot.events_dropped;
   MfdWorkspace.paint(snapshot, online, elapsed, ageText);
 }

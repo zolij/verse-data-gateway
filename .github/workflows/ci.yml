@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test MFD browser logic
-        run: node --test tests/VerseDataGateway.Tests/MfdPresentationTests.cjs tests/VerseDataGateway.Tests/MfdTriggerTests.cjs tests/VerseDataGateway.Tests/MfdFocusTests.cjs tests/VerseDataGateway.Tests/MfdWorkspaceTests.cjs
+        run: node --test tests/VerseDataGateway.Tests/MfdPresentationTests.cjs tests/VerseDataGateway.Tests/MfdTriggerTests.cjs tests/VerseDataGateway.Tests/MfdFocusTests.cjs tests/VerseDataGateway.Tests/MfdWorkspaceTests.cjs tests/VerseDataGateway.Tests/MfdEditorModelTests.cjs
       - name: Install usage service dependencies
         if: runner.os == 'Linux'
         working-directory: usage-service
