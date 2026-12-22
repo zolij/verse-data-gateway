@@ -898,10 +898,10 @@ public sealed class MfdTests
 
     [Theory]
     [InlineData("vehicle.state.power.shield_generators", true)]
-    [InlineData("vehicle.state.power.shield_emitters", true)]
-    [InlineData("vehicle.state.shields.level", true)]
+    [InlineData("vehicle.state.power.shield_emitters", false)]
+    [InlineData("vehicle.state.shields.level", false)]
     [InlineData("actor.vitals.heart_rate", false)]
-    public async Task ShieldControlRequiresAtLeastOneAssociatedSelectedField(string selected, bool allowed)
+    public async Task ShieldToggleRequiresSelectedGeneratorPower(string selected, bool allowed)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -926,10 +926,8 @@ public sealed class MfdTests
         var shield = json.RootElement.EnumerateArray().Single(
             item => item.GetProperty("action_name").GetString() == "v_power_toggle_shields");
         Assert.Equal(allowed, shield.GetProperty("enabled").GetBoolean());
-        Assert.Contains(shield.GetProperty("fields").EnumerateArray(),
-            item => item.GetString() == "vehicle.state.power.shield_generators");
-        Assert.Contains(shield.GetProperty("fields").EnumerateArray(),
-            item => item.GetString() == "vehicle.state.shields.level");
+        Assert.Equal("vehicle.state.power.shield_generators",
+            Assert.Single(shield.GetProperty("fields").EnumerateArray()).GetString());
         Assert.False(shield.GetProperty("mapping_verified").GetBoolean());
         using var result = await http.PostAsJsonAsync("/api/mfd/actions/trigger",
             new { action_name = "v_power_toggle_shields" }, test.Token);
@@ -1335,7 +1333,7 @@ public sealed class MfdTests
     {
         const string cockpit = "vehicle.state.flight.settings.flight_light_amplification";
         const string turret = "turret.light_amplification";
-        var store = new MfdSnapshotStore([cockpit, turret]);
+        var store = new MfdSnapshotStore([cockpit, turret], new MfdClock());
         var both = new TelemetryStreamResponse
         {
             Turret = new() { LightAmplification = true },
@@ -1348,6 +1346,8 @@ public sealed class MfdTests
         Assert.Equal("cockpit", store.Current().LightAmplificationContext);
         Assert.False(store.Current().Fields[cockpit].Value!.GetValue<bool>());
         store.Ingest(new());
+        Assert.Equal("unavailable", store.Current().LightAmplificationContext);
+        store.Ingest(new() { Turret = both.Turret, Actor = new() { State = new() { Locomotion = ActorLocomotionState.OnFoot } } });
         Assert.Equal("unavailable", store.Current().LightAmplificationContext);
         store.Disconnected();
         Assert.Null(store.Current().LightAmplificationContext);

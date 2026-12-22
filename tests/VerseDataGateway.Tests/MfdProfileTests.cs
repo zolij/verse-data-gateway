@@ -319,15 +319,10 @@ public sealed class MfdProfileTests : IDisposable
         Assert.True(FieldCatalog.All.ContainsKey(field));
     }
 
-    [Theory]
-    [InlineData("vehicle.state.power.shield_generators")]
-    [InlineData("vehicle.state.power.shield_emitters")]
-    [InlineData("vehicle.state.shields.level")]
-    [InlineData("vehicle.state.shields.faces")]
-    public void ShieldControlMapsToRelatedFields(string field)
+    [Fact]
+    public void ShieldToggleMapsToGeneratorPower()
     {
-        Assert.Contains(field, MfdActions.FieldsForAction("v_power_toggle_shields"));
-        Assert.True(FieldCatalog.All.ContainsKey(field));
+        Assert.Equal(new[] { "vehicle.state.power.shield_generators" }, MfdActions.FieldsForAction("v_power_toggle_shields"));
     }
 
     [Fact]

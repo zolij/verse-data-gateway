@@ -47,7 +47,8 @@ const MfdEditorLibrary = (() => {
           list.append(entry);
         }
         details.append(summary, list);
-        if (preset.requires?.length) details.append(node("p", "library-note", "Maximum fields are needed for percentage values."));
+        if (preset.requires?.length) details.append(node("p", "library-note",
+          "Additional fields may be needed for derived values or seat context."));
         if (preset.actions.length) details.append(node("p", "library-note", "Controls depend on the game and may not change the displayed state."));
         matches.push(item("preset:" + index, "combined", preset.label,
           [node("small", "", preset.description), readiness, details], "Add template " + preset.label));

@@ -183,8 +183,8 @@ to add more library items, or move existing tiles into it. Each card can contain
 up to 16 independently configured values, status indicators, lists and controls.
 The library also offers editable combined templates for observed relationships.
 Each template describes its purpose and shows how many fields are shared on the
-PC. Open **Fields and setup** to see the exact field paths, including any
-maximum fields needed for percentages. Templates do not enable fields; they can
+PC. Open **Fields and setup** to see the exact field paths, including additional
+fields needed for percentages or seat context. Templates do not enable fields; they can
 be added before setup, and unavailable components remain visible. Sharing a
 field does not guarantee that the game currently supplies it. Use the library
 section links to jump directly to templates, shared fields or game controls.
@@ -204,10 +204,10 @@ remain visible. This preference is stored on the current browser.
 Existing combined profiles
 also use this compact display. The built-in templates use short control labels
 and show Boolean state as On/Off or Active/Inactive in automatic format.
-New G-safe and Coupled flight templates show whether the setting is available
-separately from whether it is active; Master mode also shows spool completion.
-Coupled flight names the active modes **Coupled** and **Decoupled**.
-Select these extra fields on the PC. Existing saved cards are not updated.
+G-safe and Coupled flight show whether the setting is available separately from
+whether it is active; Master mode also shows spool completion. The Coupled
+flight switch represents **Decoupling**, the inverse of the coupled field.
+Select both IFCS fields on the PC. Existing saved cards are not rewritten.
 Templates use a single Toggle control where available. Recognizable older
 built-in templates are converted once when the profile store is loaded.
 Customized cards and profiles that would exceed size limits are left unchanged.
@@ -219,24 +219,35 @@ usable if the saved library cannot be updated; the editor reports the error.
 Individual components either display one telemetry field or trigger one game
 action. Controls with known
 field associations require at least one associated field to be shared in PC MFD
-settings. Vehicle lights on/off were verified against live PTU telemetry;
-other field associations are based on names and may not reflect the same state.
+settings. Toggle-to-state associations follow the official SDK field catalogue;
+other associations may be based on names and need not represent the same state.
+Vehicle lights on/off were additionally verified against live PTU telemetry.
 Availability depends on the game,
 active action map and game-side trigger setting; an unavailable saved control
 is retained but disabled. A game response is shown on the tile, including in
 display mode. An accepted request is not proof of a state change. If a response
 is lost, check the game before retrying.
 
-Landing gear Toggle is disabled while received gear telemetry reports deploying
-or retracting. Advanced HUD shows the state for the current SCM or NAV master
-mode; select all three fields in MFD settings. Other, missing or stale modes
-are shown as unavailable, with the reason. System Power shows weapon, shield and engine states
-with three separate toggles. The shield state combines generator and emitter:
-both on is On, both off is Off, and differing values are Mixed. Both fields
-must be selected and received; stale or last-known data is marked accordingly.
-The lights and system-power switches reflect received telemetry, not command
-acceptance. A dashed switch means the current state is unknown; a centered
-shield switch means the two shield power states differ.
+SDK-matched fields and toggle controls in a combined card use telemetry-backed
+switches, including IFCS, VTOL, doors and weapon settings. IFCS switches require
+fresh availability and activity; an unavailable setting cannot be toggled.
+Landing gear and VTOL controls are disabled when their state is unknown or in
+transition. The inverted gimbal switch represents **Gimbals free**.
+
+Advanced HUD shows SCM and NAV settings independently; its control is a
+separate button, not a mirrored switch. System Power shows generator and emitter
+readings separately; its shield toggle follows the generator. Shield generator
+power must be selected on the PC for that toggle. A combined card containing
+all nine power fields and the all-power toggle shows **All on** or **Not all
+on**, not an assumed all-off state.
+
+Light amplification follows the occupied turret when a turret frame is present,
+otherwise the cockpit. Select both `turret.light_amplification` and
+`vehicle.state.flight.settings.flight_light_amplification` on the PC; without
+current seat context the switch remains unknown and disabled. Switches follow
+received telemetry, not command acceptance. A dashed switch means the current
+state is unknown; a centered indicator means a deployment is in transition or
+not all power systems are on.
 
 Some actions can be held for a configured 1–5000 ms; the request runs for that
 duration, not until the screen is released. Editing never triggers controls.

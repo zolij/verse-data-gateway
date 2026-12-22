@@ -233,6 +233,14 @@ full replaceable snapshot and is published at a target cadence of 4 Hz
 `selected_fields`, `events`, `page_events`, `events_dropped`, and the available
 selected `fields`.
 
+When both `turret.light_amplification` and
+`vehicle.state.flight.settings.flight_light_amplification` are selected and a
+frame has arrived, `light_amplification_context` is `turret`, `cockpit`, or
+`unavailable` for that frame. Turret takes precedence; leaving the seat marks
+the context unavailable. It is omitted if either field is not selected, on
+disconnect or pause, and before the first frame of a stream. Context is subject
+to the same frame age checks as other live data.
+
 Field entries contain `value`, `updated_at`, `last_known`, and `age_ms`. Invalid numbers
 are represented as unavailable (`null`) values. Missing fields remain absent
 from an otherwise complete snapshot; the `selected_fields` list distinguishes
@@ -365,33 +373,36 @@ reports the problem. A failed library read falls back to live entries only.
 when at least one of its corresponding fields is selected in MFD settings.
 Unmapped actions do not require a field. `mapping_verified` is
 `true` for the light on/off actions observed against live PTU telemetry,
-`false` for name-based associations not live-verified, and `null` for
+`false` for associations not live-verified, and `null` for
 unmapped actions. Other listed actions are available as standalone controls.
 The list and game-side allowlist can change independently of gateway profiles.
 Only one catalogue query, including the trigger-time eligibility check, can be
 in flight at a time; concurrent requests receive HTTP 429 `action_busy`.
 
-The explicit field associations cover vehicle lights, landing gear, VTOL,
-transformation, door opening and locking, IFCS G-safe, ESP, proximity assist
-and coupling, master mode, power, shields, advanced HUD and light
-amplification. Apart from light on/off, these are
-based on action and field names, not observed state transitions. Refer to the current catalogue for each exact
-action and fields. Related values need not represent the same state: shield
-charge, for example, is not the on/off state of a shield generator.
+The [official SDK field catalogue](https://github.com/cig-oss/starcitizen-sdk/blob/sc-5.0.4/crates/sc-field-catalog/fields.toml)
+specifies the mirrored toggle bindings for lights, deployment, doors, IFCS,
+power, light amplification and weapon settings. Other associations, including
+non-toggle actions, can be name-based and are not proof of a state transition.
+The shield toggle requires the generator power field. Refer to the action
+catalogue for each exact association. Related values need not represent the
+same state: shield charge is not the on/off state of a shield generator.
 
 Recognizable, unmodified built-in combined templates from earlier versions are
 converted once on profile store load and persisted atomically with a new profile
 revision. Customized cards and profiles that would exceed size limits are left
-unchanged. Landing gear Toggle is disabled
-when received gear state is deploying or retracting. Advanced HUD requires
-selected, current master-mode telemetry and displays the selected SCM or NAV
-field; other or stale modes are unavailable. System Power displays weapon,
-shield and engine readings alongside three independent toggles. Its shield
-reading combines the generator and emitter when both use automatic format: both on is On, both off is Off,
-and differing values are Mixed. Both fields must be selected and received;
-stale or last-known input is marked accordingly. An explicit shield format
-displays the components independently. These display rules do not
-change game-side authorization.
+unchanged. SDK-matched field and toggle pairs in combined cards use fresh
+telemetry for their switch state. IFCS switches require fresh `enabled` and
+`active` values and disable when unavailable; coupled flight and gimbals invert
+the field for the explicitly labelled decoupling and gimbals-free switches.
+Landing gear and VTOL switches are disabled for unknown and transition states.
+SCM and NAV HUD readings remain independent of the separate HUD action.
+System Power displays generator and emitter separately and its shield switch
+follows the generator alone. When all nine power fields are combined with the
+all-power toggle, only nine true values mean “All on”; any false value means
+“Not all on”. Light amplification uses the current seat context described above
+and requires both fields. Stale, unavailable or last-known data cannot establish
+a current switch state. These display rules do not change game-side
+authorization.
 
 `POST /api/mfd/actions/trigger` accepts `{"action_name":"v_invoke_ping",
 "hold_ms":500}`. Omit `hold_ms` for an ordinary press. If supplied, it must be

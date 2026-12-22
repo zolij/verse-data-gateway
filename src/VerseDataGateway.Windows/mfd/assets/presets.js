@@ -16,8 +16,10 @@ const MfdPresets = (() => {
       ["vehicle.state.master_mode.mode", "Master mode"],
       ["vehicle.state.master_mode.spooled", "Spooled"]
     ] },
-    { label: "Advanced HUD", description: "See and toggle the HUD for the current SCM or NAV mode.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
-    { label: "Flight light amplification", description: "See and toggle cockpit night vision.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"] },
+    { label: "Advanced HUD", description: "Monitor SCM and NAV HUD settings; trigger the separate HUD control.", field: "vehicle.state.flight.settings.advanced_hud_enabled_scm", actions: ["v_flight_advanced_hud_toggle"], legacyActions: ["v_flight_advanced_hud_on"], kind: "hud" },
+    { label: "Flight light amplification", description: "See and toggle night vision for the occupied seat.", field: "vehicle.state.flight.settings.flight_light_amplification", actions: ["v_light_amplification_toggle"], legacyActions: ["v_light_amplification_on"], requires: [
+      ["turret.light_amplification", "Turret light amplification"]
+    ] },
     { label: "System power", description: "See and toggle weapons, shields and engines separately.", field: "vehicle.state.power.weapons", actions: ["v_power_toggle_weapons", "v_power_toggle_shields", "v_power_toggle_thrusters"], kind: "power" },
     { label: "Quantum travel", description: "Track the drive, destination and travel progress.", field: "vehicle.state.quantum_travel.state", actions: [], fields: [
       ["vehicle.state.quantum_travel.state", "Drive state"],
@@ -128,9 +130,6 @@ const MfdPresets = (() => {
     if (tile.widget !== "combined") return null;
     const fields = tile.components.filter(item => item.widget === "value").map(item => item.field);
     const controls = tile.components.filter(item => item.widget === "action").map(item => item.action);
-    if (tile.label === "Advanced HUD" && tile.components.length === 4 &&
-        [masterField, hudScm, hudNav].every(field => fields.filter(value => value === field).length === 1) &&
-        controls.length === 1 && controls[0] === "v_flight_advanced_hud_toggle") return "hud";
     if (tile.label === "System power" && tile.components.length === 7 &&
         powerFields.every(([field]) => fields.filter(value => value === field).length === 1) &&
         powerFields.slice(1, 3).every(([field]) =>

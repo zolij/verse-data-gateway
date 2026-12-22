@@ -224,17 +224,104 @@ const MfdWorkspace = (() => {
     if (libraryOpen) dnd.bindLibrary(lists);
   }
 
-  function toggleFields(parent, action) {
+  const flightToggles = {
+    v_ifcs_vector_decoupling_toggle: "ifcs_coupled",
+    v_ifcs_toggle_esp: "ifcs_esp",
+    v_ifcs_gravity_compensation_toggle: "ifcs_gravity_compensation",
+    v_ifcs_toggle_gforce_safety: "ifcs_g_safe",
+    v_ifcs_throttle_swap_mode: "ifcs_cruise_mode",
+    v_ifcs_speed_limiter_toggle: "ifcs_speed_limiter",
+    v_ifcs_proximity_assist_toggle: "ifcs_proximity_assist",
+    v_ifcs_stability_toggle: "ifcs_stability",
+    v_ifcs_core_toggle: "ifcs_core",
+    v_ifcs_wind_compensation_toggle: "ifcs_wind_compensation",
+    v_ifcs_command_toggle: "ifcs_command_behaviour"
+  };
+  const toggleBindings = {
+    v_lights: { field: "vehicle.state.lights_enabled" },
+    v_power_toggle_weapons: { field: "vehicle.state.power.weapons" },
+    v_power_toggle_shields: { field: "vehicle.state.power.shield_generators" },
+    v_power_toggle_thrusters: { field: "vehicle.state.power.engines" },
+    v_toggle_landing_system: { field: "vehicle.state.flight.state.gear", kind: "deployment" },
+    v_vtol_toggle: { field: "vehicle.state.flight.state.vtol", kind: "deployment" },
+    v_toggle_all_doors: { field: "vehicle.state.doors.open_state", kind: "doors" },
+    v_toggle_all_doorlocks: { field: "vehicle.state.doors.lock_state", kind: "locks" },
+    v_weapon_gimbals_state_toggle: { field: "weapons.settings.gimbals_locked", invert: true, switchLabel: "Gimbals free" },
+    v_weapon_staggered_fire_toggle: { field: "weapons.settings.staggered_fire" },
+    v_weapon_pip_prec_line_toggle: { field: "weapons.settings.precision_lines" },
+    v_weapon_pip_combination_type_toggle: { field: "weapons.settings.use_single_pips" },
+    v_weapon_pip_toggle_lead_lag: { field: "weapons.settings.use_lag_pips" },
+    v_weapon_pip_fade_toggle: { field: "weapons.settings.use_fading_pips" },
+    v_weapon_ui_scale_toggle: { field: "weapons.settings.magnified_ui" }
+  };
+  const cockpitLight = "vehicle.state.flight.settings.flight_light_amplification";
+  const turretLight = "turret.light_amplification";
+  const allPowerFields = ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators",
+    "sensors", "shield_generators", "shield_emitters"].map(name => "vehicle.state.power." + name);
+  for (const [action, setting] of Object.entries(flightToggles)) {
+    const path = "vehicle.state.flight.settings." + setting;
+    toggleBindings[action] = { field: path + ".active", availability: path + ".enabled",
+      ...(setting === "ifcs_coupled" ? { invert: true, switchLabel: "Decoupling" } : {}) };
+  }
+
+  function toggleBinding(parent, action) {
     if (!parent || !action || action.widget !== "action") return null;
-    if (action.action === "v_lights" && parent.components.length === 2 &&
-        parent.components.some(item => item.widget === "value" && item.field === "vehicle.state.lights_enabled"))
-      return ["vehicle.state.lights_enabled"];
-    if (groupKind(parent) !== "power") return null;
-    return {
-      v_power_toggle_weapons: [powerFields[0][0]],
-      v_power_toggle_shields: [powerFields[1][0], powerFields[2][0]],
-      v_power_toggle_thrusters: [powerFields[3][0]]
-    }[action.action] ?? null;
+    if (groupKind(parent) !== "power" && parent.components.filter(item => item.widget === "action").length !== 1)
+      return null;
+    const binding = action.action === "v_power_toggle"
+      ? { field: allPowerFields[0], kind: "allPower" } : action.action === "v_light_amplification_toggle"
+      ? { field: parent.components.some(item => item.field === cockpitLight) ? cockpitLight : turretLight, kind: "light" }
+      : toggleBindings[action.action];
+    if (binding?.kind === "allPower" &&
+        !allPowerFields.every(field => parent.components.filter(item => item.widget === "value" && item.field === field).length === 1))
+      return null;
+    return binding && parent.components.filter(item => item.widget === "value" && item.field === binding.field).length === 1
+      ? binding : null;
+  }
+
+  function toggleState(binding, snapshot, selected, online, elapsed) {
+    const fresh = path => {
+      const field = snapshot?.fields?.[path];
+      return online && selected.has(path) && field && !field.last_known &&
+        Number.isFinite(field.age_ms) && field.age_ms + elapsed < 2000 ? field.value : null;
+    };
+    if (binding.availability) {
+      const enabled = fresh(binding.availability);
+      if (enabled === false) return { observed: "unknown", reason: "Not available on this vehicle" };
+      if (enabled !== true) return { observed: "unknown", reason: "Waiting for current availability" };
+    }
+    if (binding.kind === "allPower") {
+      const values = allPowerFields.map(fresh);
+      if (!values.every(value => typeof value === "boolean"))
+        return { observed: "unknown", reason: "Waiting for all current power states" };
+      return { observed: values.every(Boolean) ? "on" : "mixed" };
+    }
+    if (binding.kind === "light") {
+      const frameAge = snapshot?.last_frame_age_ms;
+      const context = snapshot?.light_amplification_context;
+      const path = context === "turret" ? turretLight : context === "cockpit" ? cockpitLight : null;
+      const value = path && selected.has(cockpitLight) && selected.has(turretLight) &&
+        Number.isFinite(frameAge) && frameAge + elapsed < 2000 ? fresh(path) : null;
+      return typeof value === "boolean"
+        ? { observed: value ? "on" : "off", value, context }
+        : { observed: "unknown", reason: "Waiting for current seat light amplification" };
+    }
+    const value = fresh(binding.field);
+    if (binding.kind) {
+      const states = {
+        deployment: {
+          VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED: "off", VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED: "on",
+          VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING: "transition", VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING: "transition"
+        },
+        doors: { DOOR_OPEN_STATE_CLOSED: "off", DOOR_OPEN_STATE_OPENED: "on" },
+        locks: { DOOR_LOCK_STATE_UNLOCKED: "off", DOOR_LOCK_STATE_LOCKED: "on" }
+      }[binding.kind];
+      const observed = states[value] ?? "unknown";
+      return { observed, reason: observed === "transition" ? "Deployment in transition" :
+        observed === "unknown" ? "Waiting for current control state" : "" };
+    }
+    const observed = typeof value === "boolean" ? (binding.invert ? !value : value) ? "on" : "off" : "unknown";
+    return { observed, reason: binding.availability && observed === "unknown" ? "Waiting for current control state" : "" };
   }
 
   function renderCard(tile, parent = null) {
@@ -247,8 +334,17 @@ const MfdWorkspace = (() => {
         const components = node("div", "combined-components");
         if (tile.layout) components.classList.add("layout-" + tile.layout);
         const kind = groupKind(tile);
-        if (!draft && tile.components.some(item => toggleFields(tile, item)) && kind !== "power")
+        const paired = !draft && tile.components.map(item => toggleBinding(tile, item)).find(Boolean);
+        let aggregate = null;
+        if (paired && kind !== "power")
           components.classList.add("state-control");
+        if (paired?.kind === "allPower") {
+          aggregate = node("div", "combined-component state-primary");
+          const value = node("strong", "instrument-value", "Unknown");
+          value.id = "aggregate-value-" + tile.id;
+          aggregate.append(node("span", "instrument-label", "All power systems"), value);
+          components.append(aggregate);
+        }
         if (kind === "power" && !draft) {
           components.classList.add("power-components");
           for (const [title, fields, action] of [
@@ -262,23 +358,27 @@ const MfdWorkspace = (() => {
             for (const field of fields) {
               const child = tile.components.find(item => item.field === field);
               const valueCard = renderCard(child, tile);
-              if (fields.length > 1 || child.label.trim().toLowerCase() === title.toLowerCase())
+              if (fields.length === 1 && child.label.trim().toLowerCase() === title.toLowerCase())
                 valueCard.classList.add("power-single-value");
-              if (fields.length > 1 && field !== fields[0]) valueCard.hidden = true;
               values.append(valueCard);
             }
             row.append(values, renderCard(tile.components.find(child => child.action === action), tile));
             components.append(row);
           }
         } else {
-          for (const child of tile.components) components.append(renderCard(child, tile));
+          for (const child of tile.components) {
+            const childCard = renderCard(child, tile);
+            if (paired && child.widget !== "action")
+              childCard.classList.add(paired.kind !== "allPower" && child.field === paired.field ? "state-primary" : "state-detail");
+            components.append(childCard);
+          }
         }
         card.append(components);
         const summary = node("span", "combined-summary");
         summary.id = "combined-summary-" + tile.id;
         summary.setAttribute("role", "status");
         card.append(summary);
-        groups.set(tile.id, { tile, summary, kind, card });
+        groups.set(tile.id, { tile, summary, kind, card, aggregate });
         if (draft) {
           components.dataset.parentId = tile.id;
           layoutLists.push(components);
@@ -313,12 +413,14 @@ const MfdWorkspace = (() => {
           actionButton.setAttribute("aria-label", (buttonLabel === tile.label ? tile.label : buttonLabel + " / " + tile.label) +
             (tile.hold_ms != null ? ", hold " + tile.hold_ms + " milliseconds" : ""));
           actionButton.setAttribute("aria-describedby", meta.id + " combined-summary-" + parent.id);
-          const fields = !draft && toggleFields(parent, tile);
-          if (fields) {
+          const binding = !draft && toggleBinding(parent, tile);
+          if (binding) {
             actionButton.classList.add("state-toggle");
             actionButton.dataset.observed = "unknown";
-            const observed = parent.components.find(item => item.field === fields[0]);
-            actionButton.setAttribute("aria-describedby", "instrument-value-" + observed.id + " " + meta.id + " combined-summary-" + parent.id);
+            if (binding.switchLabel) actionButton.setAttribute("aria-label", binding.switchLabel + " / Toggle");
+            const observed = parent.components.find(item => item.field === binding.field);
+            actionButton.setAttribute("aria-describedby", (binding.kind === "allPower" ? "aggregate-value-" + parent.id :
+              "instrument-value-" + observed.id) + " " + meta.id + " combined-summary-" + parent.id);
           }
         }
         feedback = node("span", "game-action-result");
@@ -428,14 +530,12 @@ const MfdWorkspace = (() => {
     for (const { tile, card, value, meta, actionButton, feedback, parent } of cards.values()) {
       if (actionButton) {
         const action = actions.find(item => item.action_name === tile.action);
-        const gear = tile.action === "v_toggle_landing_system" && parent?.components.some(item => item.field === "vehicle.state.flight.state.gear")
-          ? snapshot?.fields?.["vehicle.state.flight.state.gear"]?.value : null;
-        const transitioning = gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" ||
-          gear === "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING";
+        const binding = !draft && toggleBinding(parent, tile);
+        const state = binding && toggleState(binding, snapshot, selected, online, elapsed);
         const reason = draft ? "Controls cannot be triggered while editing" : !online ? "Game disconnected" : !action ? actionError || "Action unavailable" :
           !action.enabled ? "Enable the matching field on the PC" :
           tile.hold_ms != null && !action.holdable ? "This action no longer supports holding" :
-          transitioning ? "Landing gear is in transition" :
+          state?.reason ? state.reason :
           busy || actionPending.has(tile.id) ? "Control busy" : "";
         actionButton.disabled = !!reason;
         actionButton.title = reason || (actionButton.classList.contains("state-toggle") ? actionButton.getAttribute("aria-label") : "");
@@ -516,65 +616,42 @@ const MfdWorkspace = (() => {
         field.value === null || (needsMaximum || invalidTimestamp) && !rule ? "unavailable" : !history && !fresh ? "stale" : "live";
       meta.dataset.detail = card.dataset.state === "live" && !(history && snapshot.events_dropped > 0) ? "routine" : "warning";
     }
-    for (const { tile, summary, kind } of groups.values()) {
-      if (kind === "power" && !draft) {
-        const [generator, emitter] = powerFields.slice(1, 3).map(([field]) => snapshot?.fields?.[field]);
-        const shield = cards.get(tile.components.find(component => component.field === powerFields[1][0]).id);
-        const shieldFieldsSelected = powerFields.slice(1, 3).every(([field]) => selected.has(field));
-        shield.card.dataset.color = "neutral";
-        if (!shieldFieldsSelected || !generator || !emitter) {
-          shield.value.textContent = shieldFieldsSelected ? "Unknown" : "Not selected";
-          shield.meta.textContent = shieldFieldsSelected ? online ? "No value received" : "Waiting / offline" :
-            "Enable both shield power fields in PC settings";
-          shield.card.dataset.state = "unavailable";
-          shield.meta.dataset.detail = "warning";
-        } else {
-          const age = Number.isFinite(generator.age_ms) && Number.isFinite(emitter.age_ms)
-            ? Math.max(generator.age_ms, emitter.age_ms) + elapsed : NaN;
-          const valid = typeof generator.value === "boolean" && typeof emitter.value === "boolean";
-          shield.value.textContent = !valid ? "Unknown" : generator.value !== emitter.value ? "Mixed" : generator.value ? "On" : "Off";
-          const state = !online ? "OFFLINE / LAST KNOWN" : generator.last_known || emitter.last_known ? "LAST KNOWN" :
-            !valid ? "UNKNOWN" : !Number.isFinite(age) ? "AGE UNKNOWN" : age >= 2000 ? "STALE" : "LIVE";
-          shield.meta.textContent = state + " / " + ageText(age);
-          shield.card.dataset.state = !valid ? "unavailable" : !online ? "offline" : generator.last_known || emitter.last_known ? "last-known" :
-            !Number.isFinite(age) || age >= 2000 ? "stale" : "live";
-          shield.meta.dataset.detail = shield.card.dataset.state === "live" ? "routine" : "warning";
-          if (shield.value.textContent === "Mixed" && shield.card.dataset.state === "live") shield.card.dataset.color = "amber";
-        }
-      }
-      if (kind === "hud" && !draft) {
-        const mode = snapshot?.fields?.[masterField];
-        const age = Number.isFinite(mode?.age_ms) ? mode.age_ms + elapsed : NaN;
-        const current = online && selected.has(masterField) && mode && !mode.last_known && Number.isFinite(age) && age < 2000
-          ? mode.value === "VEHICLE_MASTER_MODE_SCM" ? hudScm :
-            mode.value === "VEHICLE_MASTER_MODE_NAVIGATION" ? hudNav : null
-          : null;
-        const modeEntry = cards.get(tile.components.find(component => component.field === masterField).id);
-        const scmEntry = cards.get(tile.components.find(component => component.field === hudScm).id);
-        const navEntry = cards.get(tile.components.find(component => component.field === hudNav).id);
-        modeEntry.card.hidden = !!current;
-        scmEntry.card.hidden = current !== hudScm;
-        navEntry.card.hidden = current !== hudNav;
-        if (!current) {
-          modeEntry.value.textContent = "Mode unavailable";
-          modeEntry.meta.textContent = !online ? "Game disconnected" : !selected.has(masterField)
-            ? "Enable master mode on the PC" : !mode || mode.value == null ||
-                mode.value === "VEHICLE_MASTER_MODE_UNSPECIFIED" || mode.last_known || !Number.isFinite(age) || age >= 2000
-              ? "Waiting for a current master mode" : "HUD state is only available in SCM or NAV mode";
-          modeEntry.card.dataset.state = "unavailable";
-          modeEntry.meta.dataset.detail = "warning";
-        }
-      }
+    for (const { tile, summary, aggregate } of groups.values()) {
       if (!draft) {
         for (const action of tile.components.filter(item => item.widget === "action")) {
-          const fields = toggleFields(tile, action);
-          if (!fields) continue;
-          const entries = fields.map(field => cards.get(tile.components.find(item => item.field === field).id));
-          const values = fields.map(field => snapshot?.fields?.[field]?.value);
-          const observed = entries.every(entry => entry?.card.dataset.state === "live") && values.every(value => typeof value === "boolean")
-            ? values.every(value => value === values[0]) ? values[0] ? "on" : "off" : "mixed"
-            : "unknown";
-          cards.get(action.id).actionButton.dataset.observed = observed;
+          const binding = toggleBinding(tile, action);
+          if (!binding) continue;
+          const state = toggleState(binding, snapshot, selected, online, elapsed);
+          const entry = cards.get(tile.components.find(item => item.field === binding.field).id);
+          cards.get(action.id).actionButton.dataset.observed = state.observed;
+          if (binding.kind === "allPower") {
+            aggregate.children[1].textContent = state.observed === "on" ? "All on" :
+              state.observed === "mixed" ? "Not all on" : "Unknown";
+            aggregate.dataset.state = state.observed === "unknown" ? "unavailable" : "live";
+          } else if (binding.kind === "light") {
+            const source = state.context === "turret" ? turretLight : cockpitLight;
+            const definition = catalog.find(item => item.path === source);
+            const mode = !entry.tile.format || entry.tile.format === "auto"
+              ? definition?.display_format ?? "number" : entry.tile.format;
+            const formatted = tile.label === "Flight light amplification" && (!entry.tile.format || entry.tile.format === "auto")
+              ? state.value ? "On" : "Off"
+              : MfdPresentation.format(state.value, entry.tile.decimals, mode, null, definition?.type);
+            entry.value.textContent = state.context
+              ? (state.context === "turret" ? "Turret / " : "Cockpit / ") + formatted
+              : "Unknown";
+            entry.card.dataset.state = state.context ? "live" : "unavailable";
+            entry.meta.textContent = state.context ? "LIVE / " + ageText(snapshot.fields[source].age_ms + elapsed) :
+              !selected.has(cockpitLight) || !selected.has(turretLight) ? "Enable cockpit and turret light amplification fields on the PC" :
+                state.reason;
+            entry.meta.dataset.detail = state.context ? "routine" : "warning";
+          } else if ((binding.availability && state.reason) || (binding.kind && state.observed === "unknown")) {
+            entry.value.textContent = state.reason === "Not available on this vehicle" ? "Unavailable" : "Unknown";
+            entry.card.dataset.state = "unavailable";
+            entry.meta.textContent = state.reason;
+            entry.meta.dataset.detail = "warning";
+          } else if (binding.invert && state.observed !== "unknown") {
+            entry.value.textContent += " / " + binding.switchLabel + " " + state.observed;
+          }
         }
       }
       const controls = tile.components.filter(component => component.widget === "action");

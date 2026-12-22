@@ -884,15 +884,24 @@ test("landing gear toggle disables during deployment and retraction", async () =
     assert.equal(button.disabled, disabled, state);
     if (disabled) assert.match(group.children[2].textContent, /TRANSITION/);
   }
+  snapshot.fields[path].value = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED";
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.equal(button.dataset.observed, "unknown");
+  snapshot.fields[path].value = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED";
+  snapshot.fields[path].age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.equal(button.dataset.observed, "unknown");
 });
 
-test("advanced HUD displays only the current fresh SCM or NAV state", async () => {
+test("advanced HUD shows both independent SDK fields without mirroring its control", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
   addTemplate(view, "Advanced HUD");
   await view.element("save-profile").click();
   const group = view.element("custom-cards").children[1];
-  const [mode, scm, nav] = group.children[1].children;
+  const [mode, scm, nav, control] = group.children[1].children;
   const master = "vehicle.state.master_mode.mode";
   const scmPath = "vehicle.state.flight.settings.advanced_hud_enabled_scm";
   const navPath = "vehicle.state.flight.settings.advanced_hud_enabled_nav";
@@ -901,31 +910,27 @@ test("advanced HUD displays only the current fresh SCM or NAV state", async () =
     [master]: field("VEHICLE_MASTER_MODE_SCM"), [scmPath]: field(true), [navPath]: field(false)
   } };
   view.workspace.paint(snapshot, true, 0, () => "");
-  assert.equal(mode.hidden, true); assert.equal(scm.hidden, false); assert.equal(nav.hidden, true);
+  assert.equal(mode.hidden, false); assert.equal(scm.hidden, false); assert.equal(nav.hidden, false);
   assert.equal(scm.children[1].textContent, "On");
+  assert.equal(nav.children[1].textContent, "Off");
+  assert.equal(control.children[0].classList.contains("state-toggle"), false);
   snapshot.fields[master].value = "VEHICLE_MASTER_MODE_NAVIGATION";
   view.workspace.paint(snapshot, true, 0, () => "");
-  assert.equal(scm.hidden, true); assert.equal(nav.hidden, false);
+  assert.equal(scm.children[1].textContent, "On");
   assert.equal(nav.children[1].textContent, "Off");
   snapshot.fields[master].age_ms = 2000;
   view.workspace.paint(snapshot, true, 0, () => "");
-  assert.equal(mode.hidden, false); assert.equal(scm.hidden, true); assert.equal(nav.hidden, true);
-  assert.equal(mode.children[1].textContent, "Mode unavailable");
-  assert.equal(mode.children[2].textContent, "Waiting for a current master mode");
-  assert.equal(mode.dataset.state, "unavailable");
-  snapshot.fields[master].age_ms = 0;
-  snapshot.fields[master].value = "VEHICLE_MASTER_MODE_STEALTH";
-  view.workspace.paint(snapshot, true, 0, () => "");
-  assert.equal(mode.children[1].textContent, "Mode unavailable");
-  assert.equal(mode.children[2].textContent, "HUD state is only available in SCM or NAV mode");
+  assert.equal(mode.dataset.state, "stale");
+  assert.equal(scm.dataset.state, "live");
+  assert.equal(nav.dataset.state, "live");
   snapshot.selected_fields = [scmPath, navPath];
   view.workspace.paint(snapshot, true, 0, () => "");
-  assert.equal(mode.children[2].textContent, "Enable master mode on the PC");
-  view.workspace.paint(snapshot, false, 0, () => "");
-  assert.equal(mode.children[2].textContent, "Game disconnected");
+  assert.equal(mode.children[1].textContent, "Not selected");
+  assert.equal(scm.children[1].textContent, "On");
+  assert.equal(nav.children[1].textContent, "Off");
 });
 
-test("system power combines shield states and provides three independent toggles", async () => {
+test("system power mirrors shield generators and shows emitters independently", async () => {
   const view = await fixture({ mappedAction: true });
   await view.element("edit-profile").click();
   addTemplate(view, "System power");
@@ -940,14 +945,15 @@ test("system power combines shield states and provides three independent toggles
   const [shield, emitter] = shields.children[1].children;
   const shieldToggle = shields.children[2].children[0];
   assert.ok(shieldToggle.classList.contains("state-toggle"));
-  assert.equal(emitter.hidden, true);
-  for (const [generator, emitterValue, expected] of [[true, true, "On"], [false, false, "Off"], [true, false, "Mixed"], [false, true, "Mixed"]]) {
+  assert.equal(emitter.hidden, false);
+  for (const [generator, emitterValue] of [[true, true], [false, false], [true, false], [false, true]]) {
     snapshot.fields[paths[1]].value = generator;
     snapshot.fields[paths[2]].value = emitterValue;
     view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
-    assert.equal(shield.children[1].textContent, expected);
+    assert.equal(shield.children[1].textContent, generator ? "On" : "Off");
+    assert.equal(emitter.children[1].textContent, emitterValue ? "On" : "Off");
     assert.equal(shield.dataset.state, "live");
-    assert.equal(shieldToggle.dataset.observed, expected.toLowerCase());
+    assert.equal(shieldToggle.dataset.observed, generator ? "on" : "off");
   }
   snapshot.fields[paths[1]].age_ms = 1900;
   snapshot.fields[paths[2]].age_ms = 100;
@@ -958,22 +964,23 @@ test("system power combines shield states and provides three independent toggles
   snapshot.fields[paths[1]].age_ms = 0;
   snapshot.fields[paths[2]].last_known = true;
   view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
-  assert.equal(shield.dataset.state, "last-known");
+  assert.equal(shield.dataset.state, "live");
+  assert.equal(emitter.dataset.state, "last-known");
   snapshot.fields[paths[2]].last_known = false;
   view.workspace.paint(snapshot, false, 0, age => `${age} ms`);
   assert.equal(shield.dataset.state, "offline");
   snapshot.fields[paths[2]].value = null;
   view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
-  assert.equal(shield.children[1].textContent, "Unknown");
-  assert.equal(shield.dataset.state, "unavailable");
+  assert.equal(emitter.children[1].textContent, "Unknown");
+  assert.equal(emitter.dataset.state, "unavailable");
   delete snapshot.fields[paths[2]];
   view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
-  assert.equal(shield.children[1].textContent, "Unknown");
-  assert.equal(shield.children[2].textContent, "No value received");
+  assert.equal(emitter.children[1].textContent, "Unknown");
+  assert.equal(emitter.children[2].textContent, "No value received");
   snapshot.selected_fields = paths.filter(path => path !== paths[2]);
   view.workspace.paint(snapshot, true, 0, age => `${age} ms`);
-  assert.equal(shield.children[1].textContent, "Not selected");
-  assert.match(shield.children[2].textContent, /both shield power fields/);
+  assert.equal(emitter.children[1].textContent, "Not selected");
+  assert.equal(shieldToggle.dataset.observed, "off");
   assert.equal(shields.children[2].children[0].disabled, false);
   assert.equal(weapons.children[2].children[0].disabled, true);
   assert.equal(engines.children[2].children[0].disabled, true);
@@ -1071,26 +1078,198 @@ test("the lights switch follows telemetry, not command acceptance", async () => 
 
 test("coupled flight describes both SDK flight modes without treating unknown as decoupled", async () => {
   const path = "vehicle.state.flight.settings.ifcs_coupled.active";
+  const enabled = "vehicle.state.flight.settings.ifcs_coupled.enabled";
   const view = await fixture({ mappedAction: true, extraFields: [
     { path, repeated: false, numeric: false, type: "bool", display_format: "number" }
   ] });
   await view.element("edit-profile").click();
   addTemplate(view, "Coupled flight");
   await view.element("save-profile").click();
-  const value = view.element("custom-cards").children[1].children[1].children[0].children[0];
-  const snapshot = { selected_fields: [path], fields: { [path]: { value: true, age_ms: 0, last_known: false } } };
-  for (const [input, expected] of [[true, "Coupled"], [false, "Decoupled"], [null, "Unknown"]]) {
+  const components = view.element("custom-cards").children[1].children[1].children;
+  const value = components[0].children[0];
+  const toggle = components[2].children[0];
+  const snapshot = { selected_fields: [path, enabled], fields: {
+    [path]: { value: true, age_ms: 0, last_known: false },
+    [enabled]: { value: true, age_ms: 0, last_known: false }
+  } };
+  for (const [input, expected, observed] of [[true, "Coupled / Decoupling off", "off"],
+    [false, "Decoupled / Decoupling on", "on"], [null, "Unknown", "unknown"]]) {
     snapshot.fields[path].value = input;
     view.workspace.paint(snapshot, true, 0, () => "");
     assert.equal(value.textContent, expected);
+    assert.equal(toggle.dataset.observed, observed);
   }
+});
+
+test("IFCS switches require fresh availability and activity", async () => {
+  const active = "vehicle.state.flight.settings.ifcs_g_safe.active";
+  const enabled = "vehicle.state.flight.settings.ifcs_g_safe.enabled";
+  const view = await fixture({ mappedAction: true });
+  view.setActions([{ action_name: "v_ifcs_toggle_gforce_safety", category: "flight", enabled: true, holdable: false }]);
+  await view.poll();
+  await view.element("edit-profile").click();
+  addTemplate(view, "G-safe");
+  await view.element("save-profile").click();
+  const [value, , action] = view.element("custom-cards").children[1].children[1].children;
+  const button = action.children[0];
+  const snapshot = { selected_fields: [active, enabled], fields: {
+    [active]: { value: true, age_ms: 0, last_known: false },
+    [enabled]: { value: true, age_ms: 0, last_known: false }
+  } };
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, false);
+  assert.equal(button.dataset.observed, "on");
+  assert.equal(value.children[0].textContent, "Active");
+  snapshot.fields[enabled].value = false;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.equal(button.dataset.observed, "unknown");
+  assert.equal(value.children[0].textContent, "Unavailable");
+  await button.click();
+  assert.deepEqual(view.actionRequests, []);
+  snapshot.fields[enabled].value = true;
+  snapshot.fields[enabled].last_known = true;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.equal(value.children[0].textContent, "Unknown");
+  snapshot.fields[enabled].last_known = false;
+  snapshot.fields[active].age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.equal(button.dataset.observed, "unknown");
+  snapshot.selected_fields = [active];
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(button.disabled, true);
+  assert.match(button.title, /availability/);
+});
+
+test("seat light amplification uses current turret or cockpit context, never stale context", async () => {
+  const cockpit = "vehicle.state.flight.settings.flight_light_amplification";
+  const turret = "turret.light_amplification";
+  const view = await fixture({ mappedAction: true });
+  view.setActions([{ action_name: "v_light_amplification_toggle", category: "lights", enabled: true, holdable: false }]);
+  await view.poll();
+  await view.element("edit-profile").click();
+  addTemplate(view, "Flight light amplification");
+  await view.element("save-profile").click();
+  const [value, action] = view.element("custom-cards").children[1].children[1].children;
+  const button = action.children[0];
+  const snapshot = { selected_fields: [cockpit, turret], last_frame_age_ms: 0, light_amplification_context: "turret", fields: {
+    [cockpit]: { value: false, age_ms: 0, last_known: false },
+    [turret]: { value: true, age_ms: 0, last_known: false }
+  } };
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(value.children[0].textContent, "Turret / On");
+  assert.equal(button.dataset.observed, "on");
+  assert.equal(button.disabled, false);
+  snapshot.light_amplification_context = "cockpit";
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(value.children[0].textContent, "Cockpit / Off");
+  assert.equal(button.dataset.observed, "off");
+  snapshot.light_amplification_context = "unavailable";
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(value.children[0].textContent, "Unknown");
+  assert.equal(button.disabled, true);
+  snapshot.light_amplification_context = "turret";
+  snapshot.last_frame_age_ms = 2000;
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(button.dataset.observed, "unknown");
+  snapshot.last_frame_age_ms = 0;
+  snapshot.selected_fields = [cockpit];
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(button.disabled, true);
+  assert.match(value.children[1].textContent, /Enable cockpit and turret/);
+  assert.deepEqual(view.actionRequests, []);
+  await view.element("edit-profile").click();
+  view.element("custom-cards").children[1].children[1].children[0].click();
+  control(view, "format").value = "number";
+  control(view, "format").listeners.get("change")();
+  await view.element("save-profile").click();
+  snapshot.selected_fields = [cockpit, turret];
+  view.workspace.paint(snapshot, true, 0, () => "now");
+  assert.equal(view.element("custom-cards").children[1].children[1].children[0].children[0].textContent, "Turret / Yes");
+});
+
+test("custom SDK toggle pairs support inverted gimbals and deployment enums", async () => {
+  const base = { size: "normal", decimals: 2, format: "auto", rules: [] };
+  const group = (id, field, action) => ({
+    ...base, id: "group-" + id, field: "", label: id, widget: "combined", size: "wide", components: [
+      { ...base, id: "value-" + id, field, label: id + " state", widget: "value" },
+      { ...base, id: "action-" + id, field: "", label: id + " toggle", widget: "action", action }
+    ]
+  });
+  const gimbal = "weapons.settings.gimbals_locked";
+  const vtol = "vehicle.state.flight.state.vtol";
+  const view = await fixture({ mappedAction: true, extraTiles: [
+    group("Gimbals", gimbal, "v_weapon_gimbals_state_toggle"), group("VTOL", vtol, "v_vtol_toggle")
+  ] });
+  view.setActions(["v_weapon_gimbals_state_toggle", "v_vtol_toggle"].map(action_name =>
+    ({ action_name, category: "flight", enabled: true, holdable: false })));
+  await view.poll();
+  const [, gimbalGroup, vtolGroup] = view.element("custom-cards").children;
+  const [gimbalValue, gimbalAction] = gimbalGroup.children[1].children;
+  const [, vtolAction] = vtolGroup.children[1].children;
+  const snapshot = { selected_fields: [gimbal, vtol], fields: {
+    [gimbal]: { value: true, age_ms: 0, last_known: false },
+    [vtol]: { value: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING", age_ms: 0, last_known: false }
+  } };
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(gimbalAction.children[0].dataset.observed, "off");
+  assert.match(gimbalValue.children[1].textContent, /Gimbals free off/);
+  assert.equal(vtolAction.children[0].dataset.observed, "transition");
+  assert.equal(vtolAction.children[0].disabled, true);
+  snapshot.fields[gimbal].value = false;
+  snapshot.fields[vtol].value = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED";
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(gimbalAction.children[0].dataset.observed, "on");
+  assert.match(gimbalValue.children[1].textContent, /Gimbals free on/);
+  assert.equal(vtolAction.children[0].dataset.observed, "on");
+  assert.equal(vtolAction.children[0].disabled, false);
+  snapshot.fields[vtol].value = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED";
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(vtolAction.children[0].disabled, true);
+  assert.equal(vtolAction.children[0].dataset.observed, "unknown");
+});
+
+test("all-power control means all nine systems on, never that all are off", async () => {
+  const paths = ["powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators",
+    "sensors", "shield_generators", "shield_emitters"].map(name => "vehicle.state.power." + name);
+  const base = { size: "normal", decimals: 2, format: "auto", rules: [] };
+  const view = await fixture({ mappedAction: true, extraTiles: [{
+    ...base, id: "power-group", field: "", label: "Power systems", widget: "combined", size: "wide", components: [
+      ...paths.map((field, index) => ({ ...base, id: "power-" + index, field, label: field, widget: "value" })),
+      { ...base, id: "all-power", field: "", label: "Toggle power", widget: "action", action: "v_power_toggle" }
+    ]
+  }] });
+  view.setActions([{ action_name: "v_power_toggle", category: "power", enabled: true, holdable: false }]);
+  await view.poll();
+  const components = view.element("custom-cards").children[1].children[1].children;
+  const summary = components[0].children[1];
+  const button = components.at(-1).children[0];
+  const snapshot = { selected_fields: paths, fields: Object.fromEntries(paths.map(field =>
+    [field, { value: true, age_ms: 0, last_known: false }])) };
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(summary.textContent, "All on");
+  assert.equal(button.dataset.observed, "on");
+  snapshot.fields[paths[2]].value = false;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(summary.textContent, "Not all on");
+  assert.equal(button.dataset.observed, "mixed");
+  for (const field of paths) snapshot.fields[field].value = false;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(summary.textContent, "Not all on");
+  assert.equal(button.dataset.observed, "mixed");
+  snapshot.fields[paths[0]].last_known = true;
+  view.workspace.paint(snapshot, true, 0, () => "");
+  assert.equal(summary.textContent, "Unknown");
+  assert.equal(button.disabled, true);
 });
 
 test("combined controls and telemetry update independently", async () => {
   const view = await fixture({ mappedAction: true, combined: true });
   const group = view.element("custom-cards").children[0];
   const [value, action] = group.children[1].children;
-  assert.equal(action.children[0].classList.contains("state-toggle"), false);
+  assert.equal(action.children[0].classList.contains("state-toggle"), true);
   const snapshot = {
     selected_fields: ["vehicle.state.power.shield_generators"],
     fields: { "vehicle.state.power.shield_generators": { value: true, age_ms: 0, last_known: false } }

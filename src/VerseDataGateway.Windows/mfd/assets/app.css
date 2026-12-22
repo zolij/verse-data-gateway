@@ -215,7 +215,8 @@ body.focus-mode { background: #10181b; }
 .size-mini .combined-component .instrument-value, .size-compact .combined-component .instrument-value { font-size: 15px; }
 .size-mini .combined-component .game-action, .size-compact .combined-component .game-action { min-height: 32px; }
 .combined-components.state-control, .power-row.state-control { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 6px 10px; }
-.combined-components.state-control > .combined-component:not([data-widget="action"]), .power-row.state-control > .power-values { grid-column: 1; grid-row: 1; }
+.combined-components.state-control > .combined-component.state-primary, .power-row.state-control > .power-values { grid-column: 1; grid-row: 1; }
+.combined-components.state-control > .combined-component.state-detail { grid-column: 1 / -1; }
 .power-row.state-control > .instrument-label { grid-column: 1 / -1; grid-row: 1; }
 .power-row.state-control > .power-values { grid-row: 2; }
 .state-control > .combined-component[data-widget="action"] { display: contents; }
@@ -227,11 +228,24 @@ body.focus-mode { background: #10181b; }
 .state-control > .combined-component > .game-action.state-toggle[data-observed="on"]::after { transform: translateX(28px); background: var(--accent); }
 .state-control > .combined-component > .game-action.state-toggle[data-observed="mixed"]::before { border-color: var(--warning); }
 .state-control > .combined-component > .game-action.state-toggle[data-observed="mixed"]::after { transform: translateX(14px); background: var(--warning); }
+.state-control > .combined-component > .game-action.state-toggle[data-observed="transition"]::before { border-color: var(--warning); }
+.state-control > .combined-component > .game-action.state-toggle[data-observed="transition"]::after { transform: translateX(14px); background: var(--warning); }
 .state-control > .combined-component > .game-action.state-toggle[data-observed="unknown"]::before { border-style: dashed; }
 .state-control > .combined-component > .game-action.state-toggle[data-observed="unknown"]::after { display: none; }
 .state-control > .combined-component > .game-action.state-toggle:hover:not(:disabled)::before { border-color: #e7eeed; }
 .state-control > .combined-component > .instrument-meta, .state-control > .combined-component > .game-action-result { grid-column: 1 / -1; }
 .state-control > .combined-component > .instrument-meta:empty { display: none; }
+.size-mini .combined-components.state-control, .size-mini .power-row.state-control { grid-template-columns: minmax(0, 1fr); }
+.size-mini .state-control > .combined-component > .game-action.state-toggle { grid-column: 1; grid-row: 2; justify-self: start; width: 44px; min-height: 44px; }
+.size-mini .power-row.state-control > .combined-component > .game-action.state-toggle { grid-row: 3; }
+.size-mini .state-control > .combined-component > .game-action.state-toggle::before { inset-inline: 3px; }
+.size-mini .state-control > .combined-component > .game-action.state-toggle::after { left: 7px; }
+.size-mini .state-control > .combined-component > .game-action.state-toggle[data-observed="on"]::after { transform: translateX(18px); }
+.size-mini .state-control > .combined-component > .game-action.state-toggle[data-observed="mixed"]::after,
+.size-mini .state-control > .combined-component > .game-action.state-toggle[data-observed="transition"]::after { transform: translateX(9px); }
+.instrument.size-mini .state-primary .instrument-value, .instrument.size-compact .state-primary .instrument-value {
+  overflow: visible; overflow-wrap: anywhere; white-space: normal;
+}
 
 /* Editor shell */
 .tool-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; padding-inline: 12px; }
